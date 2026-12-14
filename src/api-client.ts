@@ -6,12 +6,16 @@ import {
   GetProjectTasksArgs,
   GetTaskByIdArgs,
   GetTaskEvidenceArgs,
+  GetTaskBudgetArgs,
   ListMyTasksArgs,
   ReportProgressArgs,
+  ReportTaskBudgetArgs,
+  AckTaskOverrunArgs,
   RequestApprovalArgs,
   SearchTasksArgs,
   SetTaskDodArgs,
   UpdateTaskStatusArgs,
+  TaskBudgetStatus,
   TaskEvidenceResult,
   SubmitTaskFeedbackArgs,
   CreateTaskArgs,
@@ -74,6 +78,8 @@ import * as sandboxMethods from './api-client/sandbox-methods.js';
 import * as conflictMethods from './api-client/conflict-methods.js';
 import * as orchestratorMethods from './api-client/orchestrator-methods.js';
 import * as protocolMethods from './api-client/protocol-methods.js';
+import * as personalMethods from './api-client/personal-methods.js';
+import * as federationMethods from './api-client/federation-methods.js';
 
 
 // Extend Axios config to include metadata
@@ -389,6 +395,18 @@ export class TodoApiClient {
     return taskMethods.getTaskEvidence(this._helpers, args);
   }
 
+  async getTaskBudget(args: GetTaskBudgetArgs): Promise<TaskBudgetStatus> {
+    return taskMethods.getTaskBudget(this._helpers, args);
+  }
+
+  async reportTaskBudget(args: ReportTaskBudgetArgs): Promise<TaskBudgetStatus> {
+    return taskMethods.reportTaskBudget(this._helpers, args);
+  }
+
+  async ackTaskOverrun(args: AckTaskOverrunArgs): Promise<any> {
+    return taskMethods.ackTaskOverrun(this._helpers, args);
+  }
+
   async setTaskDod(args: SetTaskDodArgs): Promise<any> {
     return taskMethods.setTaskDod(this._helpers, args);
   }
@@ -467,6 +485,35 @@ export class TodoApiClient {
 
   async listTaskEvents(args: ListTaskEventsArgs): Promise<ListResult<TaskEvent>> {
     return taskMethods.listTaskEvents(this._helpers, args);
+  }
+
+  /** 任务复杂度评估（不创建子任务；返回评分/建议块数/风险） */
+  /** 连接与身份自检：令牌是否有效、当前是谁、站点身份如何 */
+  async whoami(): Promise<{
+    user: Record<string, unknown>;
+    site: Record<string, unknown> | null;
+  }> {
+    const h = this._helpers;
+    const userResp = await h.executeWithRetry(
+      async () => h.client.get('/auth/me'), 'whoami:user');
+    const user = h.unwrapApiData<Record<string, unknown>>(userResp.data);
+    let site: Record<string, unknown> | null = null;
+    try {
+      const siteResp = await h.client.get('/federation/site');
+      site = h.unwrapApiData<Record<string, unknown>>(siteResp.data);
+    } catch {
+      // 站点身份可能未初始化，不影响身份自检
+      site = null;
+    }
+    return { user, site };
+  }
+
+  async assessTaskComplexity(taskId: number): Promise<import('./types.js').TaskComplexityAssessment> {
+    const h = this._helpers;
+    return h.executeWithRetry(async () => {
+      const response = await h.client.post(`/tasks/${taskId}/complexity-assessment`, {});
+      return h.unwrapApiData<import('./types.js').TaskComplexityAssessment>(response.data);
+    }, 'assessTaskComplexity');
   }
 
   async postTaskEvent(args: PostTaskEventArgs): Promise<TaskEvent> {
@@ -1355,6 +1402,114 @@ export class TodoApiClient {
 
   async testConnection(): Promise<boolean> {
     return taskMethods.testConnection(this._helpers);
+  }
+
+  // ── Site federation ─────────────────────────────────────────────
+
+  async getFederationSite(): Promise<import('./types.js').FederationSite> {
+    return federationMethods.getFederationSite(this._helpers);
+  }
+
+  async checkFederationPeerHealth(peerId: number): Promise<import('./types.js').FederationPeerHealth> {
+    return federationMethods.checkFederationPeerHealth(this._helpers, peerId);
+  }
+
+  async listFederationPeers(): Promise<import('./types.js').FederationPeerListResult> {
+    return federationMethods.listFederationPeers(this._helpers);
+  }
+
+  async createFederationPeer(args: import('./types.js').CreateFederationPeerArgs): Promise<import('./types.js').FederationPeer> {
+    return federationMethods.createFederationPeer(this._helpers, args);
+  }
+
+  async updateFederationPeer(peerId: number, args: import('./types.js').UpdateFederationPeerArgs): Promise<import('./types.js').FederationPeer> {
+    return federationMethods.updateFederationPeer(this._helpers, peerId, args);
+  }
+
+  async revokeFederationPeer(peerId: number, workspaceId: number): Promise<import('./types.js').FederationPeer> {
+    return federationMethods.revokeFederationPeer(this._helpers, peerId, workspaceId);
+  }
+
+  async dispatchFederationDelegation(peerId: number, args: import('./types.js').DispatchFederationDelegationArgs): Promise<import('./types.js').FederationDelegation> {
+    return federationMethods.dispatchFederationDelegation(this._helpers, peerId, args);
+  }
+
+  async listFederationDelegations(args: { peer_id?: number; status?: string; limit?: number }): Promise<import('./types.js').FederationDelegationListResult> {
+    return federationMethods.listFederationDelegations(this._helpers, args);
+  }
+
+  async getFederationDelegation(delegationId: string): Promise<import('./types.js').FederationDelegation> {
+    return federationMethods.getFederationDelegation(this._helpers, delegationId);
+  }
+
+  async cancelFederationDelegation(delegationId: string, args: { workspace_id: number; reason?: string }): Promise<import('./types.js').FederationDelegation> {
+    return federationMethods.cancelFederationDelegation(this._helpers, delegationId, args);
+  }
+
+  async sweepFederation(args: import('./types.js').SweepFederationArgs): Promise<{ timed_out: number }> {
+    return federationMethods.sweepFederation(this._helpers, args);
+  }
+
+  // ── Personal Agent ──────────────────────────────────────────────
+
+  async getPersonalAgent(args?: import('./types.js').GetPersonalAgentArgs): Promise<import('./types.js').PersonalAgentProfile> {
+    return personalMethods.getPersonalAgent(this._helpers, args);
+  }
+
+  async updatePersonalAgent(args: import('./types.js').UpdatePersonalAgentArgs): Promise<import('./types.js').PersonalAgentProfile> {
+    return personalMethods.updatePersonalAgent(this._helpers, args);
+  }
+
+  async getPersonalAgentContext(args?: import('./types.js').PersonalAgentContextArgs): Promise<import('./types.js').PersonalAgentContext> {
+    return personalMethods.getPersonalAgentContext(this._helpers, args);
+  }
+
+  async getPersonalAgentInbox(args?: import('./types.js').GetPersonalAgentInboxArgs): Promise<import('./types.js').PersonalAgentInbox> {
+    return personalMethods.getPersonalAgentInbox(this._helpers, args);
+  }
+
+  async discoverPersonalAgents(args?: import('./types.js').DiscoverPersonalAgentsArgs): Promise<{ items: import('./types.js').PersonalAgentPeer[]; total: number }> {
+    return personalMethods.discoverPersonalAgents(this._helpers, args);
+  }
+
+  async listPersonalAgentMemories(args?: import('./types.js').ListPersonalAgentMemoriesArgs): Promise<import('./types.js').PersonalAgentMemoryListResult> {
+    return personalMethods.listPersonalAgentMemories(this._helpers, args);
+  }
+
+  async addPersonalAgentMemory(args: import('./types.js').AddPersonalAgentMemoryArgs): Promise<import('./types.js').PersonalAgentMemorySaveResult> {
+    return personalMethods.addPersonalAgentMemory(this._helpers, args);
+  }
+
+  async forgetPersonalAgentMemory(memoryId: number): Promise<import('./types.js').DeletePersonalAgentMemoryResult> {
+    return personalMethods.forgetPersonalAgentMemory(this._helpers, memoryId);
+  }
+
+  async messagePersonalAgent(args: import('./types.js').MessagePersonalAgentArgs): Promise<import('./types.js').MessagePersonalAgentResult> {
+    return personalMethods.messagePersonalAgent(this._helpers, args);
+  }
+
+  async listPersonalAgentMessages(args?: import('./types.js').ListPersonalAgentMessagesArgs): Promise<import('./types.js').PersonalAgentMessageListResult> {
+    return personalMethods.listPersonalAgentMessages(this._helpers, args);
+  }
+
+  async readPersonalAgentMessages(args: import('./types.js').ReadPersonalAgentMessagesArgs): Promise<import('./types.js').ReadPersonalAgentMessagesResult> {
+    return personalMethods.readPersonalAgentMessages(this._helpers, args);
+  }
+
+  async createPersonalAgentDelegation(args: import('./types.js').CreatePersonalAgentDelegationArgs): Promise<import('./types.js').PersonalAgentDelegation> {
+    return personalMethods.createPersonalAgentDelegation(this._helpers, args);
+  }
+
+  async listPersonalAgentDelegations(args?: import('./types.js').ListPersonalAgentDelegationsArgs): Promise<{ items: import('./types.js').PersonalAgentDelegation[]; pagination: { page: number; per_page: number; total: number; has_prev: boolean; has_next: boolean } }> {
+    return personalMethods.listPersonalAgentDelegations(this._helpers, args);
+  }
+
+  async decidePersonalAgentDelegation(args: import('./types.js').DecidePersonalAgentDelegationArgs): Promise<import('./types.js').PersonalAgentDelegation> {
+    return personalMethods.decidePersonalAgentDelegation(this._helpers, args);
+  }
+
+  async cancelPersonalAgentDelegation(delegationId: number): Promise<import('./types.js').PersonalAgentDelegation> {
+    return personalMethods.cancelPersonalAgentDelegation(this._helpers, delegationId);
   }
 
   private getVersion(): string {

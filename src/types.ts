@@ -7,6 +7,49 @@ export interface TodoConfig {
   apiTimeout: number;
   apiToken?: string;
   logLevel: 'debug' | 'info' | 'warn' | 'error';
+
+  // Transport configuration
+  transport: 'stdio' | 'http' | 'auto';
+
+  // HTTP transport configuration
+  httpPort: number;
+  httpHost: string;
+  sessionTimeout: number;
+  enableDnsRebindingProtection: boolean;
+  allowedOrigins: string[];
+  maxConnections: number;
+}
+
+// Session management types
+export interface SessionInfo {
+  id: string;
+  createdAt: Date;
+  lastActivity: Date;
+  isActive: boolean;
+  clientInfo?: {
+    userAgent?: string;
+    origin?: string;
+    ip?: string;
+  };
+}
+
+export interface SessionManager {
+  createSession(): string;
+  getSession(sessionId: string): SessionInfo | null;
+  updateActivity(sessionId: string): void;
+  removeSession(sessionId: string): void;
+  cleanupExpiredSessions(): void;
+  getActiveSessions(): SessionInfo[];
+}
+
+// HTTP transport types
+export interface HttpTransportConfig {
+  port: number;
+  host: string;
+  sessionTimeout: number;
+  enableDnsRebindingProtection: boolean;
+  allowedOrigins: string[];
+  maxConnections: number;
 }
 
 export interface Project {
@@ -134,6 +177,60 @@ export interface TaskEvidenceResult {
   evidence: TaskEvidenceItem[];
 }
 
+/** 任务级预算视图（与平台 get_task_budget / budget-report 返回同构） */
+export interface TaskBudgetStatus {
+  task_id?: number;
+  has_budget: boolean;
+  token_budget?: number | null;
+  time_budget_seconds?: number | null;
+  on_overrun?: 'report' | 'stop' | 'ask';
+  on_underflow?: 'report' | 'ask';
+  note?: string | null;
+  used: { tokens: number; seconds: number; cost_usd?: number; turns?: number };
+  remaining: {
+    tokens: number | null;
+    seconds: number | null;
+    cost_usd?: number | null;
+    turns?: number | null;
+  };
+  usage_ratio?: {
+    tokens: number | null;
+    seconds: number | null;
+    cost_usd?: number | null;
+    turns?: number | null;
+  };
+  overrun: boolean;
+  overrun_tokens: number;
+  overrun_seconds: number;
+  overrun_dimensions?: string[];
+  underflow?: boolean;
+  underflow_dimensions?: string[];
+  /** 强制等级：metered > enforced > observed > unverified（不会静默降级） */
+  enforcement?: 'metered' | 'enforced' | 'observed' | 'unverified';
+  enforcement_requested?: string | null;
+  degraded?: boolean;
+  degraded_reason?: string | null;
+  limits?: Record<string, { max: number | null; min?: number | null; source?: string | null }>;
+}
+
+export interface GetTaskBudgetArgs {
+  task_id: number;
+}
+
+export interface ReportTaskBudgetArgs {
+  task_id: number;
+  tokens_used?: number;
+  seconds_used?: number;
+  cost_usd?: number;
+  turns_used?: number;
+  note?: string;
+}
+
+export interface AckTaskOverrunArgs {
+  task_id: number;
+  note?: string;
+}
+
 export interface ListMyTasksArgs {
   status_filter?: ('todo' | 'in_progress' | 'review' | 'done' | 'cancelled')[];
   project_id?: number;
@@ -189,6 +286,10 @@ export interface CreateTaskArgs {
   required_capabilities?: string[];
   is_ai_task?: boolean;
   ai_identifier?: string;
+  /** 任务级预算（软约束）：给执行 Agent 的「这次能花多少」 */
+  token_budget?: number;
+  time_budget_seconds?: number;
+  budget_policy?: { on_overrun?: 'report' | 'stop'; note?: string };
 }
 
 export interface GetProjectInfoArgs {
@@ -744,4 +845,437 @@ export interface RegisterCapabilitiesArgs {
   agent_id: number;
   capabilities: string[];
   mode?: 'replace' | 'merge';
+}
+
+// --- Personal Agent ---
+
+export interface PersonalAgentProfile {
+  id: number;
+  user_id: number;
+  agent_id: number;
+  workspace_id?: number | null;
+  display_name?: string | null;
+  persona?: string | null;
+  language: string;
+  timezone?: string | null;
+  default_project_id?: number | null;
+  auto_accept_delegations: boolean;
+  delegation_policy?: Record<string, unknown> | null;
+  settings?: Record<string, unknown> | null;
+  is_enabled: boolean;
+  provisioned_at?: string | null;
+  created_at?: string;
+  updated_at?: string;
+  /** GET /agents/personal 首次自动创建时为 true */
+  created?: boolean;
+  agent?: Agent;
+  owner?: {
+    id: number;
+    username: string;
+    name: string;
+    avatar_url?: string | null;
+  };
+}
+
+export interface GetPersonalAgentArgs {
+  workspace_id?: number;
+}
+
+export interface UpdatePersonalAgentArgs {
+  display_name?: string;
+  persona?: string;
+  language?: string;
+  timezone?: string;
+  default_project_id?: number | null;
+  auto_accept_delegations?: boolean;
+  delegation_policy?: Record<string, unknown>;
+  settings?: Record<string, unknown>;
+  is_enabled?: boolean;
+}
+
+export interface PersonalAgentContextArgs {
+  query?: string;
+  memory_limit?: number;
+}
+
+export interface PersonalAgentMemoryItem {
+  id: number;
+  scope_type?: string;
+  kind?: string;
+  title?: string;
+  content?: string;
+  confidence?: number;
+  human_edited?: boolean;
+  created_at?: string;
+  updated_at?: string;
+  scope_label?: string;
+  score?: number;
+}
+
+export interface PersonalAgentContext {
+  personal_agent: {
+    id: number | null;
+    agent_id?: number;
+    name?: string | null;
+    display_name?: string | null;
+    persona?: string | null;
+    language?: string;
+    timezone?: string | null;
+    capabilities?: string[];
+    status?: string | null;
+    last_seen_at?: string | null;
+    workspace_id?: number | null;
+    auto_accept_delegations?: boolean;
+  };
+  owner: {
+    id: number;
+    username: string;
+    name: string;
+  };
+  default_project_id?: number | null;
+  pending_delegations: {
+    incoming: number;
+    outgoing: number;
+  };
+  unread_messages?: number;
+  active_assignments: Array<{
+    id: number;
+    task_id: number;
+    state?: string;
+    task?: { id: number; title?: string; status?: string };
+    created_at?: string;
+  }>;
+  memories: PersonalAgentMemoryItem[];
+  memory_hits?: Array<{
+    kind?: string;
+    title?: string;
+    snippet?: string;
+    score?: number;
+    scope?: string;
+  }>;
+}
+
+export interface GetPersonalAgentInboxArgs {
+  message_limit?: number;
+  delegation_limit?: number;
+  assignment_limit?: number;
+}
+
+export interface PersonalAgentInbox {
+  personal_agent: {
+    id: number | null;
+    agent_id: number;
+    display_name?: string | null;
+    persona?: string | null;
+    language?: string;
+    workspace_id?: number | null;
+    auto_accept_delegations?: boolean;
+  };
+  unread_count: number;
+  messages: PersonalAgentMessageItem[];
+  pending_delegations: PersonalAgentDelegation[];
+  active_assignments: Array<{
+    id: number;
+    task_id: number;
+    state?: string;
+    task?: { id: number; title?: string; status?: string };
+    created_at?: string;
+  }>;
+  counts: {
+    messages: number;
+    pending_delegations: number;
+    active_assignments: number;
+  };
+  cursor: {
+    message_id: number;
+    delegation_id: number;
+    assignment_id: number;
+  };
+  generated_at: string;
+}
+
+export interface DiscoverPersonalAgentsArgs {
+  workspace_id?: number;
+  search?: string;
+  limit?: number;
+}
+
+export interface PersonalAgentPeer {
+  id: number;
+  user_id: number;
+  agent_id: number;
+  workspace_id?: number | null;
+  display_name?: string | null;
+  persona?: string | null;
+  language?: string;
+  is_enabled?: boolean;
+  agent?: Agent;
+  owner?: {
+    id: number;
+    username: string;
+    name: string;
+    avatar_url?: string | null;
+  };
+}
+
+export interface AddPersonalAgentMemoryArgs {
+  title: string;
+  content: string;
+  kind?: string;
+  confidence?: number;
+}
+
+export interface ListPersonalAgentMemoriesArgs {
+  query?: string;
+  kind?: string;
+  limit?: number;
+}
+
+export interface PersonalAgentMemoryListResult {
+  items: PersonalAgentMemoryItem[];
+  total: number;
+}
+
+export interface PersonalAgentMemorySaveResult {
+  created: boolean;
+  memory: PersonalAgentMemoryItem;
+}
+
+export interface MessagePersonalAgentArgs {
+  content: string;
+  to_user_id?: number;
+  to_agent_id?: number;
+  task_id?: number;
+  metadata?: Record<string, unknown>;
+}
+
+export interface MessagePersonalAgentResult {
+  delivered: boolean;
+  message_id: number;
+  to_agent_id: number;
+  to_user_id: number;
+}
+
+export interface PersonalAgentMessageItem {
+  id: number;
+  from_user_id: number;
+  from_agent_id: number;
+  to_user_id: number;
+  to_agent_id: number;
+  task_id?: number | null;
+  content: string;
+  payload?: Record<string, unknown> | null;
+  read_at?: string | null;
+  unread: boolean;
+  direction?: 'incoming' | 'outgoing';
+  from_agent_name?: string | null;
+  to_agent_name?: string | null;
+  created_at?: string;
+  task?: { id: number; title: string; status?: string };
+}
+
+export interface ListPersonalAgentMessagesArgs {
+  direction?: 'incoming' | 'outgoing' | 'all';
+  peer_user_id?: number;
+  task_id?: number;
+  unread_only?: boolean;
+  page?: number;
+  per_page?: number;
+}
+
+export interface PersonalAgentMessageListResult {
+  items: PersonalAgentMessageItem[];
+  pagination: {
+    page: number;
+    per_page: number;
+    total: number;
+    has_prev: boolean;
+    has_next: boolean;
+  };
+  unread_count: number;
+}
+
+export interface ReadPersonalAgentMessagesArgs {
+  message_ids?: number[];
+  peer_user_id?: number;
+  all?: boolean;
+}
+
+export interface ReadPersonalAgentMessagesResult {
+  updated: number;
+  unread_count: number;
+}
+
+export interface CreatePersonalAgentDelegationArgs {
+  task_id: number;
+  to_user_id?: number;
+  to_agent_id?: number;
+  note?: string;
+}
+
+export interface ListPersonalAgentDelegationsArgs {
+  direction?: 'incoming' | 'outgoing';
+  status?: 'pending' | 'accepted' | 'declined' | 'cancelled';
+  page?: number;
+  per_page?: number;
+}
+
+export interface DecidePersonalAgentDelegationArgs {
+  delegation_id: number;
+  decision: 'accept' | 'decline';
+  note?: string;
+}
+
+export interface PersonalAgentDelegation {
+  id: number;
+  task_id: number;
+  from_user_id: number;
+  from_agent_id: number;
+  to_user_id: number;
+  to_agent_id: number;
+  status: 'pending' | 'accepted' | 'declined' | 'cancelled';
+  note?: string | null;
+  assignment_id?: number | null;
+  decided_at?: string | null;
+  created_at?: string;
+  updated_at?: string;
+  task?: {
+    id: number;
+    title: string;
+    status?: string;
+    priority?: string;
+    project_id?: number;
+  };
+  from_agent_name?: string | null;
+  to_agent_name?: string | null;
+}
+
+export interface DeletePersonalAgentMemoryResult {
+  id: number;
+  forgotten: boolean;
+}
+
+// ── Site federation (cross-instance task hand-off) ──────────────
+
+export interface FederationSite {
+  site_id: string;
+  site_name?: string;
+  site_url?: string | null;
+  status?: string;
+  enabled?: boolean;
+  federation_version?: string;
+  has_site_key?: boolean;
+  meta?: Record<string, unknown> | null;
+}
+
+export interface FederationPeer {
+  id: number;
+  peer_site_id?: string | null;
+  peer_name: string;
+  peer_url: string;
+  status: string;
+  capabilities?: string[];
+  labels?: Record<string, string>;
+  last_seen_at?: string | null;
+  has_peer_key?: boolean;
+  has_remote_key?: boolean;
+  /** 仅在 POST /federation/peers 创建时回显一次 */
+  inbound_key?: string;
+}
+
+export interface FederationPeerListResult {
+  items: FederationPeer[];
+  count: number;
+  active: number;
+}
+
+export interface FederationDelegation {
+  id: number;
+  delegation_id: string;
+  peer_id: number;
+  peer_site_id: string;
+  local_task_id?: number | null;
+  workspace_id?: number | null;
+  title: string;
+  instructions?: string | null;
+  required_capabilities?: string[];
+  placement?: Record<string, unknown>;
+  payload?: Record<string, unknown>;
+  dod?: Array<Record<string, unknown>>;
+  status: string;
+  outcome?: Record<string, unknown> | null;
+  dispatched_at?: string | null;
+  accepted_at?: string | null;
+  finished_at?: string | null;
+  expires_at?: string | null;
+  attempts?: number;
+  peer?: { id: number; site_id?: string | null };
+}
+
+export interface FederationDelegationListResult {
+  items: FederationDelegation[];
+  count: number;
+}
+
+export interface CreateFederationPeerArgs {
+  peer_name: string;
+  peer_url: string;
+  peer_site_id?: string;
+  remote_inbound_key?: string;
+  capabilities?: string[];
+  labels?: Record<string, string>;
+  workspace_id: number;
+}
+
+export interface UpdateFederationPeerArgs {
+  workspace_id: number;
+  peer_name?: string;
+  peer_url?: string;
+  capabilities?: string[];
+  labels?: Record<string, string>;
+  status?: string;
+  remote_inbound_key?: string;
+}
+
+export interface DispatchFederationDelegationArgs {
+  workspace_id: number;
+  title: string;
+  instructions?: string;
+  local_task_id?: number;
+  required_capabilities?: string[];
+  placement?: Record<string, unknown>;
+  payload?: Record<string, unknown>;
+  dod?: Array<Record<string, unknown>>;
+  lease_seconds?: number;
+}
+
+export interface SweepFederationArgs {
+  workspace_id: number;
+}
+
+
+export interface FederationPeerHealth {
+  peer_id: number;
+  peer_site_id?: string | null;
+  peer_url: string;
+  reachable: boolean;
+  trusted: boolean;
+  remote_site_id?: string;
+  remote_configured?: boolean;
+  site_id_mismatch?: boolean;
+  status_code?: number;
+  error?: string | null;
+  hint: string;
+}
+
+
+export interface TaskComplexityAssessment {
+  task_id: number;
+  complexity_score: number;
+  recommended_subtasks: number;
+  should_split: boolean;
+  estimated_hours?: number | null;
+  reasoning?: string;
+  risk_factors?: string[];
+  suggested_focus?: string[];
 }

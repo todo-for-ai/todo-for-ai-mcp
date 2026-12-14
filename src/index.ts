@@ -10,7 +10,7 @@ async function main(): Promise<void> {
   const startTime = Date.now();
   const processId = process.pid;
 
-  console.log('[MAIN] Todo for AI MCP Server starting...', {
+  console.error('[MAIN] Todo for AI MCP Server starting...', {
     processId,
     startTime: new Date(startTime).toISOString(),
     nodeVersion: process.version,
@@ -21,9 +21,9 @@ async function main(): Promise<void> {
   });
 
   // Setup global error handlers
-  console.log('[MAIN] Setting up global error handlers...');
+  console.error('[MAIN] Setting up global error handlers...');
   setupGlobalErrorHandlers();
-  console.log('[MAIN] Global error handlers setup complete');
+  console.error('[MAIN] Global error handlers setup complete');
 
   logger.info('[MAIN] Initializing Todo for AI MCP Server...', {
     processId,

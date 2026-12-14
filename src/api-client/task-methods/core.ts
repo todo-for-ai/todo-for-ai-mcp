@@ -18,11 +18,15 @@ import type {
   GetSharedContextArgs,
   GetTaskByIdArgs,
   GetTaskEvidenceArgs,
+  AckTaskOverrunArgs,
+  GetTaskBudgetArgs,
   ListMyTasksArgs,
   ReportProgressArgs,
+  ReportTaskBudgetArgs,
   RequestApprovalArgs,
   SearchTasksArgs,
   SetTaskDodArgs,
+  TaskBudgetStatus,
   TaskEvidenceResult,
   UpdateTaskStatusArgs,
   HandoffTaskArgs,
@@ -145,6 +149,9 @@ export async function createTask(helpers: MethodHelpers, args: CreateTaskArgs): 
         related_files: args.related_files,
         is_ai_task: args.is_ai_task !== undefined ? args.is_ai_task : true,
         ai_identifier: args.ai_identifier || 'MCP Client',
+        ...(args.token_budget !== undefined && { token_budget: args.token_budget }),
+        ...(args.time_budget_seconds !== undefined && { time_budget_seconds: args.time_budget_seconds }),
+        ...(args.budget_policy !== undefined && { budget_policy: args.budget_policy }),
       },
     });
 
@@ -651,6 +658,75 @@ export async function setTaskDod(helpers: MethodHelpers, args: SetTaskDodArgs): 
     logger.info(`DoD updated for task ${args.task_id}`);
     return result;
   }, `setTaskDod(${args.task_id})`);
+}
+
+export async function getTaskBudget(helpers: MethodHelpers, args: GetTaskBudgetArgs): Promise<TaskBudgetStatus> {
+  logger.info(`Getting task budget for ID: ${args.task_id}`);
+
+  return helpers.executeWithRetry(async () => {
+    const response = await helpers.client.post<any>('mcp/call', {
+      name: 'get_task_budget',
+      arguments: {
+        task_id: args.task_id,
+      },
+    });
+
+    const result = response.data;
+
+    if (result.error) {
+      throw new Error(result.error);
+    }
+
+    return result as TaskBudgetStatus;
+  }, `getTaskBudget(${args.task_id})`);
+}
+
+export async function reportTaskBudget(helpers: MethodHelpers, args: ReportTaskBudgetArgs): Promise<TaskBudgetStatus> {
+  logger.info(`Reporting budget for task ${args.task_id}`);
+
+  return helpers.executeWithRetry(async () => {
+    const response = await helpers.client.post<any>('mcp/call', {
+      name: 'report_task_budget',
+      arguments: {
+        task_id: args.task_id,
+        tokens_used: args.tokens_used,
+        seconds_used: args.seconds_used,
+        ...(args.cost_usd !== undefined && { cost_usd: args.cost_usd }),
+        ...(args.turns_used !== undefined && { turns_used: args.turns_used }),
+        ...(args.note && { note: args.note }),
+      },
+    });
+
+    const result = response.data;
+
+    if (result.error) {
+      throw new Error(result.error);
+    }
+
+    return result as TaskBudgetStatus;
+  }, `reportTaskBudget(${args.task_id})`);
+}
+
+export async function ackTaskOverrun(helpers: MethodHelpers, args: AckTaskOverrunArgs): Promise<any> {
+  logger.info(`Acknowledging budget overrun for task ${args.task_id}`);
+
+  return helpers.executeWithRetry(async () => {
+    const response = await helpers.client.post<any>('mcp/call', {
+      name: 'ack_task_overrun',
+      arguments: {
+        task_id: args.task_id,
+        ...(args.note && { note: args.note }),
+      },
+    });
+
+    const result = response.data;
+
+    if (result.error) {
+      throw new Error(result.error);
+    }
+
+    return result;
+  }, `ackTaskOverrun(${args.task_id})`);
 }
 
 export async function listMyTasks(helpers: MethodHelpers, args: ListMyTasksArgs = {}): Promise<any> {

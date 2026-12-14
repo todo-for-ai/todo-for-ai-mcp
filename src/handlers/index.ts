@@ -7,6 +7,8 @@ import { sandboxHandlers } from './sandbox-handlers.js';
 import { conflictHandlers } from './conflict-handlers.js';
 import { orchestratorHandlers } from './orchestrator-handlers.js';
 import { protocolHandlers } from './protocol-handlers.js';
+import { personalHandlers } from './personal-handlers.js';
+import { federationHandlers } from './federation-handlers.js';
 
 /**
  * Merged handler map: MCP tool name → handler function.
@@ -22,4 +24,6 @@ export const handlerMap: Record<string, import('./types.js').HandlerFn> = {
   ...conflictHandlers,
   ...orchestratorHandlers,
   ...protocolHandlers,
+  ...personalHandlers,
+  ...federationHandlers,
 };

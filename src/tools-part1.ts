@@ -31,6 +31,17 @@ export const toolsPart1: Tool[] = [
           },
         },
         {
+    name: 'assess_task_complexity',
+    description: 'Assess how complex a task is BEFORE splitting it: returns a 1-10 complexity score, a recommended number of subtasks, estimated hours, and risk factors. Creates no subtasks — check the result, then split if it makes sense.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        task_id: { type: 'integer', description: 'Task id to assess' },
+      },
+      required: ['task_id'],
+    },
+  },
+  {
           name: 'get_task_by_id',
           description: 'Get detailed task information by task ID',
           inputSchema: {
@@ -53,6 +64,64 @@ export const toolsPart1: Tool[] = [
               task_id: {
                 type: 'integer',
                 description: 'The ID of the task',
+              },
+            },
+            required: ['task_id'],
+          },
+        },
+        {
+          name: 'get_task_budget',
+          description: "Get a task's budget status: soft token/time goals plus used, remaining and overrun flags. Use it while working to decide when to converge",
+          inputSchema: {
+            type: 'object',
+            properties: {
+              task_id: {
+                type: 'integer',
+                description: 'The ID of the task',
+              },
+            },
+            required: ['task_id'],
+          },
+        },
+        {
+          name: 'report_task_budget',
+          description: "Report this attempt's actual token/time usage for a task. The platform accumulates it against the task budget and flags overruns",
+          inputSchema: {
+            type: 'object',
+            properties: {
+              task_id: {
+                type: 'integer',
+                description: 'The ID of the task',
+              },
+              tokens_used: {
+                type: 'integer',
+                description: 'Tokens consumed by this attempt (accumulated by the platform)',
+              },
+              seconds_used: {
+                type: 'integer',
+                description: 'Seconds spent by this attempt (accumulated by the platform)',
+              },
+              note: {
+                type: 'string',
+                description: 'Optional short note, e.g. why the budget was exceeded',
+              },
+            },
+            required: ['task_id'],
+          },
+        },
+        {
+          name: 'ack_task_overrun',
+          description: "Acknowledge that a task has gone over its budget (with an optional note). Required before marking done when the budget policy is 'ask'",
+          inputSchema: {
+            type: 'object',
+            properties: {
+              task_id: {
+                type: 'integer',
+                description: 'The ID of the task',
+              },
+              note: {
+                type: 'string',
+                description: 'Why continuing or finishing despite the overrun is acceptable',
               },
             },
             required: ['task_id'],
@@ -316,6 +385,46 @@ export const toolsPart1: Tool[] = [
               ai_identifier: {
                 type: 'string',
                 description: 'Identifier of the AI creating the task (optional)',
+              },
+              token_budget: {
+                type: 'integer',
+                description: 'Soft token budget for this task (agent sees it before executing; omit = unlimited)',
+              },
+              time_budget_seconds: {
+                type: 'integer',
+                description: 'Soft time budget in seconds for this task (omit = unlimited)',
+              },
+              budget_policy: {
+                type: 'object',
+                description: "Budget policy: {on_overrun: 'report'|'stop', note?: string}",
+                properties: {
+                  on_overrun: { type: 'string', enum: ['report', 'stop'] },
+                  note: { type: 'string' },
+                },
+              },
+              budget: {
+                type: 'object',
+                description:
+                  'Budget v2 (max = hard limits the executor enforces, min = delivery floor). ' +
+                  'tokens are billable = input+output (cache read excluded).',
+                properties: {
+                  tokens_max: { type: 'integer', description: 'Max billable tokens' },
+                  tokens_min: { type: 'integer', description: 'Min tokens (soft floor; needs real progress to matter)' },
+                  time_seconds_max: { type: 'integer', description: 'Max execution seconds (hard timeout)' },
+                  time_seconds_min: { type: 'integer', description: 'Min execution seconds (soft floor)' },
+                  cost_usd_max: { type: 'number', description: 'Max cost in USD (engine-reported)' },
+                  turns_max: { type: 'integer', description: 'Max agent turns (engine-reported)' },
+                  on_overrun: { type: 'string', enum: ['report', 'stop', 'ask'] },
+                  on_underflow: { type: 'string', enum: ['report', 'ask'] },
+                  note: { type: 'string', description: 'Short note shown to the executor' },
+                },
+              },
+              budget_enforcement: {
+                type: 'string',
+                enum: ['metered', 'enforced', 'observed', 'unverified'],
+                description:
+                  'How strongly the budget is enforced: metered (platform LLM gateway, cannot be bypassed) > ' +
+                  'enforced (local CLI flags + hooks) > observed (post-hoc only). Never silently downgraded.',
               },
             },
             required: ['project_id', 'title'],

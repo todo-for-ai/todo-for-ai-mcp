@@ -3,6 +3,20 @@ import { logger } from '../logger.js';
 import { summarizeReviewQueue, summarizeAssignments, summarizeTaskEvents, summarizeAssignmentUpdate } from './response.js';
 
 export const taskHandlers: HandlerMap = {
+  'assess_task_complexity': async (args, ctx) => {
+    const a = await ctx.apiClient.assessTaskComplexity(Number(args.task_id));
+    const lines = [
+      `任务 #${a.task_id} 复杂度：${a.complexity_score}/10`,
+      a.should_split
+        ? `建议拆分：${a.recommended_subtasks} 个子任务`
+        : '建议不拆分（任务足够小）',
+      a.estimated_hours ? `预估工时：${a.estimated_hours}h` : '',
+      a.reasoning ? `理由：${a.reasoning}` : '',
+      (a.risk_factors || []).length ? `风险：${(a.risk_factors || []).join('；')}` : '',
+    ].filter(Boolean);
+    return ctx.toToolResponse(lines.join('\n'), a);
+  },
+
   'get_project_tasks_by_name': async (args, ctx) => {
     const result = await ctx.apiClient.getProjectTasksByName(args);
 
@@ -31,6 +45,45 @@ export const taskHandlers: HandlerMap = {
 
   'get_task_evidence': async (args, ctx) => {
     const result = await ctx.apiClient.getTaskEvidence(args);
+
+    return {
+      content: [
+        {
+          type: 'text' as const,
+          text: JSON.stringify(result, null, 2),
+        },
+      ],
+    };
+  },
+
+  'get_task_budget': async (args, ctx) => {
+    const result = await ctx.apiClient.getTaskBudget(args);
+
+    return {
+      content: [
+        {
+          type: 'text' as const,
+          text: JSON.stringify(result, null, 2),
+        },
+      ],
+    };
+  },
+
+  'report_task_budget': async (args, ctx) => {
+    const result = await ctx.apiClient.reportTaskBudget(args);
+
+    return {
+      content: [
+        {
+          type: 'text' as const,
+          text: JSON.stringify(result, null, 2),
+        },
+      ],
+    };
+  },
+
+  'ack_task_overrun': async (args, ctx) => {
+    const result = await ctx.apiClient.ackTaskOverrun(args as any);
 
     return {
       content: [
