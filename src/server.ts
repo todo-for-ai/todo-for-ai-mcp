@@ -7,6 +7,7 @@ import {
 import { TodoApiClient } from './api-client.js';
 import { logger } from './logger.js';
 import { tools } from './tools.js';
+import { resolveToolset, visibleTools, isToolAllowed, toolsetSummary } from './toolset.js';
 import { CONFIG } from './config.js';
 import { handlerMap } from './handlers/index.js';
 import { toToolResponse } from './handlers/response.js';
@@ -84,6 +85,12 @@ export class TodoMcpServer {
     });
   }
 
+  /** 工具集（core|standard|all）：控制暴露给模型的工具数量。 */
+  private readonly toolset = resolveToolset(process.env.TODO_MCP_TOOLSET);
+
+  /** 当前工具集下可见的工具（启动时算一次） */
+  private readonly exposedTools = visibleTools(this.toolset);
+
   private setupHandlers(): void {
     logger.debug('[MCP_SERVER] Setting up request handlers...', {
       instanceId: this.instanceId,
@@ -98,9 +105,11 @@ export class TodoMcpServer {
       });
       logger.debug('Received list_tools request');
 
-      // Tool definitions imported from tools.ts
-      logger.info(`Returning ${tools.length} available tools`);
-      return { tools };
+      // 按工具集裁剪：269 个工具一次全暴露会吃掉大量上下文并提高选错概率。
+      logger.info(
+        `Returning ${this.exposedTools.length}/${tools.length} tools (${toolsetSummary(this.toolset)})`
+      );
+      return { tools: this.exposedTools };
     });
 
     // Handle tool calls
@@ -135,6 +144,15 @@ export class TodoMcpServer {
       });
 
       try {
+        // 工具集之外的工具：明确告知如何启用，而不是让模型以为工具不存在
+        if (!isToolAllowed(this.toolset, name)) {
+          return toToolResponse(
+            `工具 ${name} 未在当前工具集中启用。${toolsetSummary(this.toolset)}`,
+            { error: 'TOOL_NOT_IN_TOOLSET', toolset: this.toolset, tool: name },
+            true,
+          );
+        }
+
         const handler = handlerMap[name];
         if (!handler) {
           throw new Error(`Unknown tool: ${name}`);

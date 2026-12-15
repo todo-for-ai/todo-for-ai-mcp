@@ -137,3 +137,77 @@ describe('代表性工具精确断言', () => {
     expect(result.content[0].text).toBe('仅摘要');
   });
 });
+
+describe('federation handlers (site federation)', () => {
+  const makeFedCtx = (clientMethods: Record<string, any>) => {
+    const client: any = clientMethods;
+    const ctx: HandlerContext = {
+      apiClient: client,
+      instanceId: 'fed-test',
+      toToolResponse,
+    };
+    return { ctx, client };
+  };
+
+  it('creates a peer and surfaces the one-time inbound key', async () => {
+    const created = {
+      id: 7, peer_name: 'Site B', peer_url: 'https://b.local', status: 'pending',
+      inbound_key: 'fsite_secret', capabilities: [], labels: {},
+      has_peer_key: true, has_remote_key: false, last_seen_at: null,
+    };
+    const { ctx } = makeFedCtx({
+      createFederationPeer: vi.fn().mockResolvedValue(created),
+    });
+    const result = await handlerMap['create_federation_peer'](
+      { peer_name: 'Site B', peer_url: 'https://b.local', workspace_id: 1 }, ctx);
+    const text = (result.content as any[])[0].text as string;
+    expect(text).toContain('fsite_secret');
+    expect(text).toMatch(/shown ONCE/i);
+  });
+
+  it('dispatch reports local task binding', async () => {
+    const delegation = {
+      delegation_id: 'fed_abc', status: 'accepted', local_task_id: 42,
+      peer_id: 7, peer_site_id: 'site_b', title: 'research',
+      expires_at: '2026-12-12T18:00:00',
+    };
+    const { ctx, client } = makeFedCtx({
+      dispatchFederationDelegation: vi.fn().mockResolvedValue(delegation),
+    });
+    await handlerMap['dispatch_federation_delegation'](
+      { peer_id: 7, workspace_id: 1, title: 'research', local_task_id: 42 }, ctx);
+    expect(client.dispatchFederationDelegation).toHaveBeenCalledWith(
+      7, expect.objectContaining({ title: 'research', local_task_id: 42, workspace_id: 1 }));
+  });
+
+  it('list renders status and title per delegation', async () => {
+    const { ctx } = makeFedCtx({
+      listFederationDelegations: vi.fn().mockResolvedValue({
+        count: 2,
+        items: [
+          { delegation_id: 'fed_1', status: 'succeeded', peer_site_id: 'site_b', title: 'A', local_task_id: 3 },
+          { delegation_id: 'fed_2', status: 'timeout', peer_site_id: 'site_b', title: 'B' },
+        ],
+      }),
+    });
+    const result = await handlerMap['list_federation_delegations']({}, ctx);
+    const text = (result.content as any[])[0].text as string;
+    expect(text).toContain('fed_1 [succeeded]');
+    expect(text).toContain('fed_2 [timeout]');
+  });
+
+  it('sweep reports timed-out count', async () => {
+    const { ctx } = makeFedCtx({
+      sweepFederation: vi.fn().mockResolvedValue({ timed_out: 3 }),
+    });
+    const result = await handlerMap['sweep_federation_delegations']({ workspace_id: 1 }, ctx);
+    expect((result.content as any[])[0].text).toContain('3');
+  });
+
+  it('every federation tool has a handler', async () => {
+    const { toolsPart6 } = await import('../../src/tools-part6.js');
+    for (const tool of toolsPart6) {
+      expect(handlerMap[tool.name]).toBeTypeOf('function');
+    }
+  });
+});

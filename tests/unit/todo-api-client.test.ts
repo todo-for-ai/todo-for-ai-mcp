@@ -347,3 +347,42 @@ describe('TodoApiClient 委托方法 magic 扫描', () => {
     expect(invoked).toBeGreaterThanOrEqual(150);
   });
 });
+
+describe('TodoApiClient — site federation delegation', () => {
+  it('getFederationSite GETs /federation/site', async () => {
+    axiosInstance.get.mockResolvedValueOnce({ data: { data: { site_id: 'site_x' } } });
+    const client = new TodoApiClient(makeConfig());
+    await expect(client.getFederationSite()).resolves.toEqual({ site_id: 'site_x' });
+    expect(axiosInstance.get).toHaveBeenCalledWith('federation/site');
+  });
+
+  it('createFederationPeer posts the payload', async () => {
+    axiosInstance.post.mockResolvedValueOnce({
+      data: { data: { id: 3, inbound_key: 'fsite_abc' } },
+    });
+    const client = new TodoApiClient(makeConfig());
+    const peer = await client.createFederationPeer({
+      peer_name: 'B', peer_url: 'https://b.local', workspace_id: 1,
+    });
+    expect(peer.inbound_key).toBe('fsite_abc');
+    expect(axiosInstance.post).toHaveBeenCalledWith('federation/peers', {
+      peer_name: 'B', peer_url: 'https://b.local', peer_site_id: undefined,
+      remote_inbound_key: undefined, capabilities: undefined, labels: undefined,
+      workspace_id: 1,
+    });
+  });
+
+  it('dispatchFederationDelegation targets the peer scoped endpoint', async () => {
+    axiosInstance.post.mockResolvedValueOnce({
+      data: { data: { delegation_id: 'fed_1', status: 'accepted' } },
+    });
+    const client = new TodoApiClient(makeConfig());
+    await client.dispatchFederationDelegation(7, {
+      workspace_id: 1, title: 'research', local_task_id: 42,
+    });
+    expect(axiosInstance.post).toHaveBeenCalledWith(
+      'federation/peers/7/delegations',
+      expect.objectContaining({ title: 'research', local_task_id: 42, workspace_id: 1 }),
+    );
+  });
+});

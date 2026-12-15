@@ -21,6 +21,7 @@ import * as conflictMethods from '../../src/api-client/conflict-methods.js';
 import * as knowledgeMethods from '../../src/api-client/knowledge-methods.js';
 import * as messagingMethods from '../../src/api-client/messaging-methods.js';
 import * as orchestratorMethods from '../../src/api-client/orchestrator-methods.js';
+import * as personalMethods from '../../src/api-client/personal-methods.js';
 import * as protocolMethods from '../../src/api-client/protocol-methods.js';
 import * as sandboxMethods from '../../src/api-client/sandbox-methods.js';
 import * as workflowMethods from '../../src/api-client/workflow-methods.js';
@@ -118,6 +119,7 @@ const MODULES: Array<[string, Record<string, any>]> = [
   ['knowledge', knowledgeMethods],
   ['messaging', messagingMethods],
   ['orchestrator', orchestratorMethods],
+  ['personal', personalMethods],
   ['protocol', protocolMethods],
   ['sandbox', sandboxMethods],
   ['workflow', workflowMethods],

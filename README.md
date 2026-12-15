@@ -45,7 +45,11 @@ npm link
 
 ### Transport Type
 
-The MCP server uses **HTTP Transport**: Modern HTTP-based communication with Server-Sent Events (SSE) support for real-time communication.
+The MCP server speaks **stdio** (the standard MCP transport used by Claude Code,
+Codex, Cursor and Claude Desktop). The HTTP/SSE transport code is kept in the
+repo for future re-enablement but is **never instantiated** today — pointing a
+client at a URL will not work. If you need an HTTP gateway, run the bundled API
+server's `/mcp` endpoints instead (a smaller 13-tool surface).
 
 ### Environment Variables
 
@@ -188,176 +192,13 @@ todo-for-ai-mcp --api-base-url http://localhost:50110/todo-for-ai/api/v1 --api-t
 TODO_API_TOKEN=your-token todo-for-ai-mcp --log-level debug
 ```
 
-### HTTP Transport Usage
+### HTTP transport (not enabled today)
 
-When using HTTP transport, the MCP server runs as a standalone HTTP server that can be accessed via REST API and Server-Sent Events (SSE).
+`src/transports/http.ts` exists but `TransportFactory` always returns stdio,
+so `--transport http` / `TODO_TRANSPORT=http` is accepted for CLI compatibility
+and then ignored. For an HTTP-reachable MCP surface use the API server's
+`/mcp/tools` and `/mcp/call` (API-token auth, smaller tool set).
 
-#### Starting HTTP Server
-
-```bash
-# Start HTTP server on default port 3000
-todo-for-ai-mcp --api-token your-token --transport http
-
-# The server will be available at:
-# - Health check: http://127.0.0.1:3000/health
-# - MCP endpoint: http://127.0.0.1:3000/mcp
-```
-
-#### HTTP Endpoints
-
-- **GET /health**: Health check endpoint
-- **POST /mcp**: Client-to-server communication (JSON-RPC)
-- **GET /mcp**: Server-to-client notifications (SSE)
-- **DELETE /mcp**: Session termination
-
-#### Session Management
-
-HTTP transport uses session-based communication:
-
-1. **Initialize**: Send an `initialize` request to create a new session
-2. **Session ID**: Server returns a session ID in the `Mcp-Session-Id` header
-3. **Subsequent requests**: Include the session ID in all future requests
-4. **Cleanup**: Sessions automatically expire after the configured timeout
-
-#### Example HTTP Client Usage
-
-```javascript
-// Initialize session
-const initResponse = await fetch('http://127.0.0.1:3000/mcp', {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({
-    jsonrpc: '2.0',
-    id: 1,
-    method: 'initialize',
-    params: {
-      protocolVersion: '2024-11-05',
-      capabilities: { tools: {} },
-      clientInfo: { name: 'my-client', version: '1.0.0' }
-    }
-  })
-});
-
-const sessionId = initResponse.headers.get('Mcp-Session-Id');
-
-// Use session for subsequent requests
-const toolsResponse = await fetch('http://127.0.0.1:3000/mcp', {
-  method: 'POST',
-  headers: {
-    'Content-Type': 'application/json',
-    'Mcp-Session-Id': sessionId
-  },
-  body: JSON.stringify({
-    jsonrpc: '2.0',
-    id: 2,
-    method: 'tools/list',
-    params: {}
-  })
-});
-```
-
-### IDE Integration
-
-#### Claude Desktop
-
-> **Note**: Claude Desktop currently supports Stdio transport. For HTTP transport support, you'll need to start the server separately and use a custom MCP client that supports HTTP transport.
-
-**Traditional Stdio configuration (if supported):**
-
-```json
-{
-  "mcpServers": {
-    "todo-for-ai": {
-      "command": "npx",
-      "args": [
-        "-y", "@todo-for-ai/mcp@latest",
-        "--api-token", "your-api-token-here"
-      ]
-    }
-  }
-}
-```
-
-**Alternative with environment variables:**
-
-```json
-{
-  "mcpServers": {
-    "todo-for-ai": {
-      "command": "npx",
-      "args": ["-y", "@todo-for-ai/mcp@latest"],
-      "env": {
-        "TODO_API_TOKEN": "your-api-token-here"
-      }
-    }
-  }
-}
-```
-
-**For local development (custom API base URL):**
-
-```json
-{
-  "mcpServers": {
-    "todo-for-ai": {
-      "command": "npx",
-      "args": [
-        "-y", "@todo-for-ai/mcp@latest",
-        "--api-base-url", "http://localhost:50110/todo-for-ai/api/v1",
-        "--api-token", "your-api-token-here"
-      ]
-    }
-  }
-}
-```
-
-**HTTP transport setup:**
-
-1. Start the HTTP server separately:
-
-```bash
-# Terminal 1: Start the MCP server in HTTP mode
-TODO_API_TOKEN=your-token todo-for-ai-mcp --http-port 3000
-```
-
-2. The server will be available at `http://127.0.0.1:3000/mcp` for custom MCP clients that support HTTP transport.
-
-#### Cursor IDE
-
-Add to your Cursor configuration:
-
-```json
-{
-  "mcpServers": {
-    "todo-for-ai": {
-      "command": "npx",
-      "args": [
-        "-y", "@todo-for-ai/mcp@latest",
-        "--api-token", "your-api-token-here"
-      ]
-    }
-  }
-}
-```
-
-#### Local Development
-
-For development with local Todo for AI server:
-
-```json
-{
-  "mcpServers": {
-    "todo-for-ai-local": {
-      "command": "node",
-      "args": ["/path/to/todo-mcp/dist/index.js"],
-      "env": {
-        "TODO_API_BASE_URL": "http://localhost:50110",
-        "LOG_LEVEL": "debug"
-      }
-    }
-  }
-}
-```
 
 ## Available Tools
 
@@ -730,6 +571,18 @@ Five tools that let an external agent (Claude Code, Cursor, any MCP client) driv
 | `request_approval` | Ask a human to decide (destructive op / budget / scope change); lands in the workspace approval queue, resolved by workspace owner/admin | `task_id`, `question` |
 
 The DoD verification pair completes the loop: `set_task_dod` declares machine-checkable acceptance criteria and `get_task_evidence` reads submitted verification evidence (see the api-server DoD docs).
+
+### 18. Task Budget (soft allowance)
+
+Tasks may carry a soft budget ("roughly how many tokens / how long this task may take"). The executing agent sees it — and the usage accumulated so far — before it starts, and can converge deliberately.
+
+| Tool | Purpose | Required args |
+|---|---|---|
+| `get_task_budget` | Budget goals plus `used` / `remaining` / `overrun` for a task | `task_id` |
+| `report_task_budget` | Report this attempt's token/time usage; the platform accumulates it and flags overruns | `task_id` (`tokens_used`, `seconds_used`, `note` optional) |
+
+`create_task` also accepts `token_budget`, `time_budget_seconds`, and `budget_policy: {on_overrun: 'report'|'stop', note?}`. The budget is soft: it never blocks execution, and hard caps remain in the workspace `budgets` table.
+
 
 **Typical loop:**
 

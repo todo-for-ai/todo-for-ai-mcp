@@ -13,9 +13,9 @@ class Logger {
   private level: LogLevel;
 
   constructor(level: LogLevel = 'info') {
-    console.log('[LOGGER] Initializing logger...');
+    console.error('[LOGGER] Initializing logger...');
     this.level = level;
-    console.log('[LOGGER] Logger initialized:', {
+    console.error('[LOGGER] Logger initialized:', {
       configuredLevel: level,
       numericLevel: LOG_LEVELS[level],
       availableLevels: Object.keys(LOG_LEVELS),
@@ -42,13 +42,13 @@ class Logger {
 
   debug(message: string, ...args: any[]): void {
     if (this.shouldLog('debug')) {
-      console.debug(this.formatMessage('debug', message, ...args));
+      console.error(this.formatMessage('debug', message, ...args));
     }
   }
 
   info(message: string, ...args: any[]): void {
     if (this.shouldLog('info')) {
-      console.info(this.formatMessage('info', message, ...args));
+      console.error(this.formatMessage('info', message, ...args));
     }
   }
 

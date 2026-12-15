@@ -1,7 +1,7 @@
 import type { Agent, AgentRun, ClaimAgentTaskResult, ListResult, ReviewQueueItem, TaskAssignment, TaskEvent } from '../types.js';
 import type { ToolResponse } from './types.js';
 
-export function toToolResponse(summary: string, data?: unknown) {
+export function toToolResponse(summary: string, data?: unknown, isError = false) {
   const text = data === undefined
     ? summary
     : `${summary}\n\nJSON:\n${JSON.stringify(data, null, 2)}`;
@@ -13,6 +13,7 @@ export function toToolResponse(summary: string, data?: unknown) {
         text,
       },
     ],
+    ...(isError ? { isError: true } : {}),
   };
 }
 

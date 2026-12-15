@@ -12,9 +12,9 @@ const envPath = join(__dirname, '..', '.env');
 // Try to load .env file from package directory, but don't fail if it doesn't exist
 try {
   config({ path: envPath });
-  console.log(`[CONFIG] Loaded .env file from: ${envPath}`);
+  console.error(`[CONFIG] Loaded .env file from: ${envPath}`);
 } catch (error) {
-  console.log(`[CONFIG] No .env file found at: ${envPath}, using system environment variables only`);
+  console.error(`[CONFIG] No .env file found at: ${envPath}, using system environment variables only`);
 }
 
 // Get package.json for version info
@@ -22,7 +22,7 @@ const packageJsonPath = join(__dirname, '..', 'package.json');
 const packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf8'));
 
 function showHelp(): void {
-  console.log(`
+  console.error(`
 ${packageJson.name} v${packageJson.version}
 ${packageJson.description}
 
@@ -83,7 +83,7 @@ For more information, visit: https://github.com/todo-for-ai/todo-for-ai
 }
 
 function showVersion(): void {
-  console.log(`${packageJson.name} v${packageJson.version}`);
+  console.error(`${packageJson.name} v${packageJson.version}`);
 }
 
 function parseArgs(): { [key: string]: string } {
@@ -133,11 +133,11 @@ function parseArgs(): { [key: string]: string } {
  * Priority: CLI args > Environment variables > Defaults
  */
 export function getConfig(): TodoConfig {
-  console.log('[CONFIG] Starting configuration initialization...');
+  console.error('[CONFIG] Starting configuration initialization...');
 
   // Parse command line arguments
   const args = parseArgs();
-  console.log('[CONFIG] Command line arguments:', Object.keys(args).length > 0 ? args : 'none');
+  console.error('[CONFIG] Command line arguments:', Object.keys(args).length > 0 ? args : 'none');
 
   // Log all relevant environment variables
   const envVars = {
@@ -155,11 +155,11 @@ export function getConfig(): TodoConfig {
     PWD: process.env.PWD
   };
 
-  console.log('[CONFIG] Environment variables detected:', {
+  console.error('[CONFIG] Environment variables detected:', {
     TODO_API_BASE_URL: envVars.TODO_API_BASE_URL || 'undefined',
     TODO_API_TIMEOUT: envVars.TODO_API_TIMEOUT || 'undefined',
     LOG_LEVEL: envVars.LOG_LEVEL || 'undefined',
-    TODO_API_TOKEN: envVars.TODO_API_TOKEN ? `${envVars.TODO_API_TOKEN.substring(0, 8)}...` : 'NOT_SET',
+    TODO_API_TOKEN: envVars.TODO_API_TOKEN ? '<set>' : 'NOT_SET',
     TODO_HTTP_PORT: envVars.TODO_HTTP_PORT || 'undefined',
     TODO_HTTP_HOST: envVars.TODO_HTTP_HOST || 'undefined',
     TODO_SESSION_TIMEOUT: envVars.TODO_SESSION_TIMEOUT || 'undefined',
@@ -206,7 +206,7 @@ export function getConfig(): TodoConfig {
     maxConnections,
   };
 
-  console.log('[CONFIG] Base configuration created:', {
+  console.error('[CONFIG] Base configuration created:', {
     apiBaseUrl: config.apiBaseUrl,
     apiTimeout: config.apiTimeout,
     logLevel: config.logLevel,
@@ -233,17 +233,17 @@ export function getConfig(): TodoConfig {
 
   if (apiToken) {
     config.apiToken = apiToken;
-    console.log('[CONFIG] API token found and added to config:', {
+    console.error('[CONFIG] API token found and added to config:', {
       tokenLength: config.apiToken.length,
       tokenPrefix: config.apiToken.substring(0, 8) + '...',
       tokenSuffix: '...' + config.apiToken.substring(config.apiToken.length - 4),
       tokenSource: args['api-token'] || args['token'] ? 'args' : 'env'
     });
   } else {
-    console.log('[CONFIG] No API token found in command line arguments or environment variables');
+    console.error('[CONFIG] No API token found in command line arguments or environment variables');
   }
 
-  console.log('[CONFIG] Final configuration summary:', {
+  console.error('[CONFIG] Final configuration summary:', {
     apiBaseUrl: config.apiBaseUrl,
     apiTimeout: config.apiTimeout,
     logLevel: config.logLevel,
