@@ -6,13 +6,35 @@
  * 这里用真实子进程做端到端验证：initialize + tools/list 时 stdout 只能有 JSON。
  */
 import { describe, expect, it } from 'vitest'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const repoRoot = join(here, '..', '..')
 const entry = join(repoRoot, 'lib', 'index.js')
+
+/**
+ * 被测对象是**构建产物**（用户真实运行的是 lib/index.js，不是 src）。
+ * 新克隆 / CI 只跑 `npm ci && npm test` 时 lib 并不存在，此前这个用例会以
+ * 「spawn 不到文件 → stdout 为空 → protocolVersion undefined」失败，看起来
+ * 像协议被污染，实际根本没跑起来。缺失时先构建一次，保证测的是真产物。
+ */
+function ensureBuilt(): void {
+  if (existsSync(entry)) return
+  const build = spawnSync('npm', ['run', 'build'], {
+    cwd: repoRoot,
+    encoding: 'utf8',
+    shell: process.platform === 'win32',
+    timeout: 180000,
+  })
+  if (!existsSync(entry)) {
+    throw new Error(
+      `构建产物缺失且构建失败：${entry}\nstdout:\n${build.stdout}\nstderr:\n${build.stderr}`,
+    )
+  }
+}
 
 function runStdio(env: Record<string, string>, requests: object[], waitMs = 4000): Promise<{
   stdoutLines: string[]
@@ -39,6 +61,7 @@ function runStdio(env: Record<string, string>, requests: object[], waitMs = 4000
 
 describe('stdio transport purity', () => {
   it('stdout carries only JSON-RPC frames', async () => {
+    ensureBuilt()
     const init = {
       jsonrpc: '2.0', id: 1, method: 'initialize',
       params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 't', version: '1' } },
