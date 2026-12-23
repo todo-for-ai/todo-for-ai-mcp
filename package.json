@@ -53,8 +53,7 @@
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/todo-for-ai/todo-for-ai.git",
-    "directory": "todo-mcp"
+    "url": "git+https://github.com/todo-for-ai/todo-for-ai-mcp.git"
   },
   "publishConfig": {
     "registry": "https://registry.npmjs.org/",

@@ -157,44 +157,56 @@ describe('api-client 方法全量清扫', () => {
 });
 
 describe('代表性方法精确断言', () => {
-  it('getProjectTasksByName: POST mcp/call + 默认状态过滤', async () => {
+  it('getProjectTasksByName: 先按名称解析项目，再 GET tasks', async () => {
     const { helpers, client } = makeHelpers();
-    await taskCore.getProjectTasksByName(helpers as any, {
+    client.get.mockImplementation(async (url: string) => {
+      if (url === 'projects') {
+        return { data: { data: { items: [{ id: 5, name: '官网改版' }] } } };
+      }
+      return { data: { data: { items: [{ id: 1, title: '任务一' }] } } };
+    });
+    const result = await taskCore.getProjectTasksByName(helpers as any, {
       project_name: '官网改版',
     } as any);
-    expect(client.post).toHaveBeenCalledWith('mcp/call', {
-      name: 'get_project_tasks_by_name',
-      arguments: {
-        project_name: '官网改版',
-        status_filter: ['todo', 'in_progress', 'review'],
+    expect(client.get).toHaveBeenNthCalledWith(1, 'projects', {
+      params: { search: '官网改版', per_page: 100 },
+    });
+    expect(client.get).toHaveBeenNthCalledWith(2, 'tasks', {
+      params: {
+        project_id: 5,
+        status: 'todo,in_progress,review',
+        per_page: 200,
+        sort_by: 'created_at',
+        sort_order: 'asc',
       },
     });
+    expect(result.total_tasks).toBe(1);
+    expect(result.project_id).toBe(5);
   });
 
-  it('createTask: 默认 is_ai_task=true 与 ai_identifier', async () => {
+  it('createTask: POST tasks，默认 is_ai_task=true 与 ai_identifier', async () => {
     const { helpers, client } = makeHelpers();
     await taskCore.createTask(helpers as any, {
       project_id: 7,
       title: '新任务',
       content: '内容',
     } as any);
+    expect(client.post.mock.calls[0][0]).toBe('tasks');
     const payload = client.post.mock.calls[0][1];
-    expect(client.post.mock.calls[0][0]).toBe('mcp/call');
-    expect(payload.name).toBe('create_task');
-    expect(payload.arguments.project_id).toBe(7);
-    expect(payload.arguments.is_ai_task).toBe(true);
-    expect(payload.arguments.ai_identifier).toBe('MCP Client');
-    expect(payload.arguments.priority).toBe('medium');
+    expect(payload.project_id).toBe(7);
+    expect(payload.is_ai_task).toBe(true);
+    expect(payload.ai_identifier).toBe('MCP Client');
+    expect(payload.priority).toBe('medium');
   });
 
-  it('getTaskById: POST mcp/call 带 task_id', async () => {
+  it('getTaskById: GET tasks/<id>', async () => {
     const { helpers, client } = makeHelpers();
-    await taskCore.getTaskById(helpers as any, { task_id: 42 } as any);
-    const payload = client.post.mock.calls[0][1];
-    expect(payload).toEqual({
-      name: 'get_task_by_id',
-      arguments: { task_id: 42 },
+    client.get.mockResolvedValueOnce({
+      data: { data: { id: 42, title: '详情' } },
     });
+    const task = await taskCore.getTaskById(helpers as any, { task_id: 42 } as any);
+    expect(client.get).toHaveBeenCalledWith('tasks/42');
+    expect(task.id).toBe(42);
   });
 
   it('createAgent: compactParams 剥掉空字段', async () => {
@@ -210,15 +222,15 @@ describe('代表性方法精确断言', () => {
     expect(payload).not.toHaveProperty('due_date');
   });
 
-  it('错误响应会抛出（result.error 分支）', async () => {
+  it('项目名不存在时抛出错误', async () => {
     const { helpers, client } = makeHelpers();
-    client.post.mockResolvedValueOnce({
-      data: { error: '任务不存在' },
+    client.get.mockResolvedValueOnce({
+      data: { data: { items: [] } },
     });
     await expect(
       taskCore.getProjectTasksByName(helpers as any, {
         project_name: '不存在',
       } as any)
-    ).rejects.toThrow('任务不存在');
+    ).rejects.toThrow('not found');
   });
 });
