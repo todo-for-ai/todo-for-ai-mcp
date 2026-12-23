@@ -1,5 +1,4 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
@@ -10,6 +9,7 @@ import { tools } from './tools.js';
 import { resolveToolset, visibleTools, isToolAllowed, toolsetSummary } from './toolset.js';
 import { CONFIG } from './config.js';
 import { handlerMap } from './handlers/index.js';
+import { TransportFactory } from './transports/factory.js';
 import { toToolResponse } from './handlers/response.js';
 import { readFileSync } from 'fs';
 import { join, dirname } from 'path';
@@ -235,20 +235,16 @@ export class TodoMcpServer {
       version: VERSION
     });
 
-    logger.debug('[MCP_SERVER] Creating transport...', {
-      transportType: 'StdioServerTransport',
-      instanceId: this.instanceId
-    });
+    const transport = TransportFactory.create(CONFIG);
 
-    const transport = new StdioServerTransport();
-
-    logger.debug('[MCP_SERVER] Connecting to transport...', {
+    logger.debug('[MCP_SERVER] Starting transport...', {
+      transportType: transport.getType(),
       instanceId: this.instanceId,
       timestamp: new Date().toISOString()
     });
 
     try {
-      await this.server.connect(transport);
+      await transport.start(this.server);
 
       logger.info('[MCP_SERVER] Todo for AI MCP Server is running', {
         instanceId: this.instanceId,

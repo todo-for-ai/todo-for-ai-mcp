@@ -4,7 +4,7 @@ import { handlerMap } from '../../src/handlers/index.js';
 
 /**
  * P1.4 外部 Agent 闭环工具（双层 MCP）：schema 注册 + handler 接线。
- * 后端 /mcp/call 语义由 api-server 测试覆盖，这里验证 npm 侧注册面完整。
+ * 后端 REST 端点语义由 api-server 测试覆盖，这里验证 npm 侧注册面完整。
  */
 const AGENT_LOOP_TOOLS = [
   'list_my_tasks',
