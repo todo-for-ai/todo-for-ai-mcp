@@ -45,11 +45,12 @@ npm link
 
 ### Transport Type
 
-The MCP server speaks **stdio** (the standard MCP transport used by Claude Code,
-Codex, Cursor and Claude Desktop). The HTTP/SSE transport code is kept in the
-repo for future re-enablement but is **never instantiated** today — pointing a
-client at a URL will not work. If you need an HTTP gateway, run the bundled API
-server's `/mcp` endpoints instead (a smaller 13-tool surface).
+The MCP server speaks **stdio** by default (the standard MCP transport used by
+Claude Code, Codex, Cursor and Claude Desktop). It can also run a Streamable
+HTTP endpoint itself with `--transport http` / `TODO_TRANSPORT=http`
+(default `http://127.0.0.1:3000/mcp`). This repository is the **single MCP
+surface** for Todo for AI — all tools talk to the API server's REST endpoints,
+and the API server no longer exposes its own `/mcp` gateway.
 
 ### Environment Variables
 
@@ -192,12 +193,19 @@ todo-for-ai-mcp --api-base-url http://localhost:50110/todo-for-ai/api/v1 --api-t
 TODO_API_TOKEN=your-token todo-for-ai-mcp --log-level debug
 ```
 
-### HTTP transport (not enabled today)
+### HTTP transport
 
-`src/transports/http.ts` exists but `TransportFactory` always returns stdio,
-so `--transport http` / `TODO_TRANSPORT=http` is accepted for CLI compatibility
-and then ignored. For an HTTP-reachable MCP surface use the API server's
-`/mcp/tools` and `/mcp/call` (API-token auth, smaller tool set).
+Pass `--transport http` (or `TODO_TRANSPORT=http`) to run the Streamable HTTP
+transport (`src/transports/http.ts`). Optional flags: `--http-port` (default
+`3000`), `--http-host` (default `127.0.0.1`), `--session-timeout`,
+`--allowed-origins`, `--max-connections`. Health check: `GET /health`;
+MCP endpoint: `POST /mcp`. `transport=auto` and `transport=stdio` keep stdio.
+
+This MCP server is the only MCP surface: its tools call the API server's REST
+endpoints (`/tasks`, `/tasks/<id>/feedback`, `/tasks/<id>/progress`,
+`/tasks/<id>/budget*`, `/tasks/<id>/approval-request`, `/projects`, ...) with
+the API token. The API server's legacy `/mcp/tools` and `/mcp/call` endpoints
+are retired.
 
 
 ## Available Tools

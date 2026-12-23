@@ -1,5 +1,5 @@
 /**
- * 传输层单元回归：BaseTransport 契约、TransportFactory（stdio-only 模式）、
+ * 传输层单元回归：BaseTransport 契约、TransportFactory（stdio/http 选择）、
  * StdioTransport 生命周期（启动/重复启动/停止/停止失败）、HttpTransport
  * 真实 HTTP 全链路（临时端口：health、initialize 建会话、会话复用、
  * 非法请求 400、CORS 白名单通配、JSON 解析错误 400、停止清理）。
@@ -82,20 +82,30 @@ describe('BaseTransport 契约', () => {
 });
 
 describe('TransportFactory', () => {
-  it('create 返回 StdioTransport（stdio-only 模式）', () => {
-    const config = {
-      baseUrl: 'http://localhost:50110',
-      apiKey: 'k',
-      httpPort: 3000,
-      httpHost: '127.0.0.1',
-      sessionTimeout: 300000,
-      enableDnsRebindingProtection: false,
-      allowedOrigins: [] as string[],
-      maxConnections: 10,
-    };
-    const transport = TransportFactory.create(config as any);
-    expect(transport).toBeInstanceOf(StdioTransport);
-    expect(transport.getType()).toBe('stdio');
+  const baseConfig = {
+    baseUrl: 'http://localhost:50110',
+    apiKey: 'k',
+    httpPort: 3000,
+    httpHost: '127.0.0.1',
+    sessionTimeout: 300000,
+    enableDnsRebindingProtection: false,
+    allowedOrigins: [] as string[],
+    maxConnections: 10,
+  };
+
+  it('默认/auto/stdio 返回 StdioTransport', () => {
+    for (const transportMode of [undefined, 'auto', 'stdio']) {
+      const transport = TransportFactory.create({ ...baseConfig, transport: transportMode } as any);
+      expect(transport).toBeInstanceOf(StdioTransport);
+      expect(transport.getType()).toBe('stdio');
+      expect(transport.isRunning()).toBe(false);
+    }
+  });
+
+  it('transport=http 返回 HttpTransport', () => {
+    const transport = TransportFactory.create({ ...baseConfig, transport: 'http' } as any);
+    expect(transport).toBeInstanceOf(HttpTransport);
+    expect(transport.getType()).toBe('http');
     expect(transport.isRunning()).toBe(false);
   });
 });

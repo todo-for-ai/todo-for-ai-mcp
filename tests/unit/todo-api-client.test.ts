@@ -266,18 +266,28 @@ describe('TodoApiClient 委托方法透传', () => {
     axiosInstance.post.mockReset();
   });
 
-  it('getProjectTasksByName 走 client.post', async () => {
+  it('getProjectTasksByName 走 REST（projects 解析 + tasks 查询）', async () => {
     const client = makeClient();
-    axiosInstance.post.mockResolvedValue({ data: { data: { tasks: [] } } });
+    axiosInstance.get
+      .mockResolvedValueOnce({ data: { data: { items: [{ id: 9, name: 'demo' }] } } })
+      .mockResolvedValueOnce({ data: { data: { items: [{ id: 1, title: 't' }] } } });
     const result = await client.getProjectTasksByName({
       project_name: 'demo',
     } as any);
-    expect(axiosInstance.post).toHaveBeenCalledWith(
-      'mcp/call',
-      expect.objectContaining({ name: 'get_project_tasks_by_name' })
-    );
-    // 委托方法直接返回 response.data（未再解包）
-    expect(result).toEqual({ data: { tasks: [] } });
+    expect(axiosInstance.get).toHaveBeenNthCalledWith(1, 'projects', {
+      params: { search: 'demo', per_page: 100 },
+    });
+    expect(axiosInstance.get).toHaveBeenNthCalledWith(2, 'tasks', {
+      params: {
+        project_id: 9,
+        status: 'todo,in_progress,review',
+        per_page: 200,
+        sort_by: 'created_at',
+        sort_order: 'asc',
+      },
+    });
+    expect(result.total_tasks).toBe(1);
+    expect(result.project_name).toBe('demo');
   });
 });
 

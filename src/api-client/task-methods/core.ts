@@ -57,282 +57,123 @@ export async function getProjectTasksByName(helpers: MethodHelpers, args: GetPro
   logger.info(`Getting tasks for project: ${args.project_name}`);
 
   return helpers.executeWithRetry(async () => {
-    const response = await helpers.client.post<any>('mcp/call', {
-      name: 'get_project_tasks_by_name',
-      arguments: {
-        project_name: args.project_name,
-        status_filter: args.status_filter || ['todo', 'in_progress', 'review'],
-      },
+    const projectResp = await helpers.client.get('projects', {
+      params: { search: args.project_name, per_page: 100 },
     });
-
-    const result = response.data;
-
-    if (result.error) {
-      throw new Error(result.error);
+    const projectPayload: any = helpers.unwrapApiData<any>(projectResp.data);
+    const projects: any[] = Array.isArray(projectPayload)
+      ? projectPayload
+      : (projectPayload?.items || projectPayload?.projects || []);
+    const project = projects.find((item: any) => item?.name === args.project_name);
+    if (!project) {
+      throw new Error(`Project "${args.project_name}" not found`);
     }
 
-    logger.info(`Found ${result.total_tasks || 0} tasks for project: ${args.project_name}`);
-    return result;
+    const statusFilter = args.status_filter || ['todo', 'in_progress', 'review'];
+    const resp = await helpers.client.get('tasks', {
+      params: helpers.compactParams({
+        project_id: project.id,
+        status: statusFilter.join(','),
+        per_page: 200,
+        sort_by: 'created_at',
+        sort_order: 'asc',
+      }),
+    });
+    const payload: any = helpers.unwrapApiData<any>(resp.data);
+    const tasks: any[] = payload?.items || payload?.tasks || [];
+    logger.info(`Found ${tasks.length} tasks for project: ${args.project_name}`);
+    return {
+      project_id: project.id,
+      project_name: project.name,
+      status_filter: statusFilter,
+      total_tasks: tasks.length,
+      tasks,
+    };
   }, `getProjectTasksByName(${args.project_name})`);
 }
 
 export async function getTaskById(helpers: MethodHelpers, args: GetTaskByIdArgs): Promise<Task> {
   logger.info(`Getting task details for ID: ${args.task_id}`);
 
-  try {
-    const response = await helpers.client.post<Task>('mcp/call', {
-      name: 'get_task_by_id',
-      arguments: {
-        task_id: args.task_id,
-      },
-    });
-
-    const result = response.data;
-
-    if ('error' in result) {
-      throw new Error((result as any).error);
-    }
-
-    logger.info(`Retrieved task: ${(result as Task).title}`);
-    return result as Task;
-  } catch (error) {
-    logger.error(`Failed to get task ${args.task_id}:`, error);
-    throw error;
-  }
+  return helpers.executeWithRetry(async () => {
+    const response = await helpers.client.get(`tasks/${args.task_id}`);
+    const task = helpers.unwrapApiData<Task>(response.data);
+    logger.info(`Retrieved task: ${task.title}`);
+    return task;
+  }, `getTaskById(${args.task_id})`);
 }
 
 export async function submitTaskFeedback(helpers: MethodHelpers, args: SubmitTaskFeedbackArgs): Promise<any> {
   logger.info(`Submitting feedback for task ${args.task_id} in project ${args.project_name}`);
 
-  try {
-    const response = await helpers.client.post<any>('mcp/call', {
-      name: 'submit_task_feedback',
-      arguments: {
-        task_id: args.task_id,
-        project_name: args.project_name,
-        feedback_content: args.feedback_content,
-        status: args.status,
-        ai_identifier: args.ai_identifier || 'MCP Client',
-      },
+  return helpers.executeWithRetry(async () => {
+    const response = await helpers.client.post(`tasks/${args.task_id}/feedback`, {
+      project_name: args.project_name,
+      feedback_content: args.feedback_content,
+      status: args.status,
+      ai_identifier: args.ai_identifier || 'MCP Client',
     });
-
-    const result = response.data;
-
-    if (result.error) {
-      throw new Error(result.error);
-    }
-
+    const result = helpers.unwrapApiData<any>(response.data);
     logger.info(`Successfully submitted feedback for task ${args.task_id}`);
     return result;
-  } catch (error) {
-    logger.error(`Failed to submit feedback for task ${args.task_id}:`, error);
-    throw error;
-  }
+  }, `submitTaskFeedback(${args.task_id})`);
 }
 
 export async function createTask(helpers: MethodHelpers, args: CreateTaskArgs): Promise<Task> {
   logger.info(`Creating task "${args.title}" in project ${args.project_id}`);
 
-  try {
-    const response = await helpers.client.post<Task>('mcp/call', {
-      name: 'create_task',
-      arguments: {
-        project_id: args.project_id,
-        title: args.title,
-        content: args.content,
-        status: args.status || 'todo',
-        priority: args.priority || 'medium',
-        assignee: args.assignee,
-        due_date: args.due_date,
-        estimated_hours: args.estimated_hours,
-        tags: args.tags,
-        related_files: args.related_files,
-        is_ai_task: args.is_ai_task !== undefined ? args.is_ai_task : true,
-        ai_identifier: args.ai_identifier || 'MCP Client',
-        ...(args.token_budget !== undefined && { token_budget: args.token_budget }),
-        ...(args.time_budget_seconds !== undefined && { time_budget_seconds: args.time_budget_seconds }),
-        ...(args.budget_policy !== undefined && { budget_policy: args.budget_policy }),
-      },
+  return helpers.executeWithRetry(async () => {
+    const payload = helpers.compactParams({
+      project_id: args.project_id,
+      title: args.title,
+      content: args.content,
+      status: args.status || 'todo',
+      priority: args.priority || 'medium',
+      assignee: args.assignee,
+      due_date: args.due_date,
+      tags: args.tags,
+      related_files: args.related_files,
+      is_ai_task: args.is_ai_task !== undefined ? args.is_ai_task : true,
+      ai_identifier: args.ai_identifier || 'MCP Client',
+      token_budget: args.token_budget,
+      time_budget_seconds: args.time_budget_seconds,
+      budget_policy: args.budget_policy,
     });
-
-    const result = response.data;
-
-    if ('error' in result) {
-      throw new Error((result as any).error);
-    }
-
-    logger.info(`Successfully created task: ${(result as Task).title}`);
-    return result as Task;
-  } catch (error) {
-    logger.error(`Failed to create task "${args.title}":`, error);
-    throw error;
-  }
+    const response = await helpers.client.post('tasks', payload);
+    const task = helpers.unwrapApiData<Task>(response.data);
+    logger.info(`Successfully created task: ${task.title}`);
+    return task;
+  }, `createTask(${args.title})`);
 }
 
 export async function getProjectInfo(helpers: MethodHelpers, args: GetProjectInfoArgs): Promise<Project> {
-  const apiCallStartTime = Date.now();
-  const apiCallId = `api-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`;
+  logger.info(`Getting project info for ${args.project_id ? `ID ${args.project_id}` : `name "${args.project_name}"`}`);
 
-  logger.info('[API_CLIENT] ========== API CALL START: getProjectInfo ==========', {
-    apiCallId,
-    timestamp: new Date().toISOString(),
-    args
-  });
-
-  // Validate that at least one identifier is provided
   if (!args.project_id && !args.project_name) {
-    const error = new Error('Either project_id or project_name must be provided');
-    logger.error('[API_CLIENT] getProjectInfo validation failed', {
-      apiCallId,
-      args,
-      error: error.message,
-      validationRule: 'project_id OR project_name required'
-    });
-    throw error;
+    throw new Error('Either project_id or project_name must be provided');
   }
 
-  const identifier = args.project_id ? `ID ${args.project_id}` : `name "${args.project_name}"`;
-  logger.info(`[API_CLIENT] getProjectInfo starting for ${identifier}`, {
-    apiCallId,
-    project_id: args.project_id,
-    project_name: args.project_name,
-    identifier,
-    hasToken: !!helpers.config.apiToken,
-    tokenPrefix: helpers.config.apiToken ? helpers.config.apiToken.substring(0, 8) + '...' : 'none',
-    baseURL: helpers.config.apiBaseUrl,
-    timeout: helpers.config.apiTimeout
-  });
-
-  try {
-    logger.debug('[API_CLIENT] Preparing MCP call request', {
-      apiCallId,
-      endpoint: 'mcp/call',
-      method: 'POST',
-      toolName: 'get_project_info',
-      arguments: args,
-      fullUrl: `${helpers.config.apiBaseUrl}/mcp/call`,
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': helpers.config.apiToken ? 'Bearer ***' : 'none',
-        'User-Agent': helpers.client.defaults.headers['User-Agent']
-      }
-    });
-
-    const requestPayload = {
-      name: 'get_project_info',
-      arguments: {
-        project_id: args.project_id,
-        project_name: args.project_name,
-      },
-    };
-
-    logger.debug('[API_CLIENT] Request payload prepared', {
-      apiCallId,
-      payload: requestPayload,
-      payloadSize: JSON.stringify(requestPayload).length
-    });
-
-    const httpCallStartTime = Date.now();
-    logger.info('[API_CLIENT] Making HTTP request...', {
-      apiCallId,
-      url: '/mcp/call',
-      method: 'POST',
-      timestamp: new Date().toISOString()
-    });
-
-    const response = await helpers.client.post<Project>('mcp/call', requestPayload);
-    const httpCallDuration = Date.now() - httpCallStartTime;
-
-    logger.info('[API_CLIENT] HTTP response received', {
-      apiCallId,
-      httpCallDuration: `${httpCallDuration}ms`,
-      status: response.status,
-      statusText: response.statusText,
-      hasData: !!response.data,
-      dataType: typeof response.data,
-      dataSize: response.data ? JSON.stringify(response.data).length : 0,
-      headers: {
-        'content-type': response.headers['content-type'],
-        'content-length': response.headers['content-length']
-      }
-    });
-
-    logger.debug('[API_CLIENT] Response data details', {
-      apiCallId,
-      data: response.data,
-      dataKeys: response.data && typeof response.data === 'object' ? Object.keys(response.data) : []
-    });
-
-    const result = response.data;
-
-    logger.debug('[API_CLIENT] Checking for error in response', {
-      apiCallId,
-      hasError: 'error' in result,
-      resultType: typeof result,
-      resultKeys: result && typeof result === 'object' ? Object.keys(result) : []
-    });
-
-    if ('error' in result) {
-      const errorMsg = (result as any).error;
-      logger.error('[API_CLIENT] MCP call returned error', {
-        apiCallId,
-        error: errorMsg,
-        identifier,
-        fullResponse: result
+  return helpers.executeWithRetry(async () => {
+    let projectId = args.project_id;
+    if (!projectId) {
+      const listResp = await helpers.client.get('projects', {
+        params: { search: args.project_name, per_page: 100 },
       });
-      throw new Error(errorMsg);
-    }
-
-    const project = result as Project;
-    const totalDuration = Date.now() - apiCallStartTime;
-
-    logger.info(`[API_CLIENT] getProjectInfo successful for ${identifier}`, {
-      apiCallId,
-      totalDuration: `${totalDuration}ms`,
-      projectName: project.name,
-      projectId: project.id,
-      projectStatus: project.status,
-      hasStats: !!project.statistics,
-      hasRecentTasks: !!(project as any).recent_tasks,
-      totalTasks: project.total_tasks,
-      completionRate: project.completion_rate
-    });
-
-    logger.info('[API_CLIENT] ========== API CALL END: getProjectInfo ==========', {
-      apiCallId,
-      success: true,
-      totalDuration: `${totalDuration}ms`,
-      timestamp: new Date().toISOString()
-    });
-
-    return project;
-  } catch (error) {
-    const totalDuration = Date.now() - apiCallStartTime;
-
-    logger.error(`[API_CLIENT] getProjectInfo failed for ${identifier}`, {
-      apiCallId,
-      totalDuration: `${totalDuration}ms`,
-      error: error instanceof Error ? error.message : String(error),
-      errorType: error instanceof Error ? error.constructor.name : typeof error,
-      stack: error instanceof Error ? error.stack : undefined,
-      args,
-      config: {
-        baseURL: helpers.config.apiBaseUrl,
-        timeout: helpers.config.apiTimeout,
-        hasToken: !!helpers.config.apiToken
+      const listPayload: any = helpers.unwrapApiData<any>(listResp.data);
+      const projects: any[] = Array.isArray(listPayload)
+        ? listPayload
+        : (listPayload?.items || listPayload?.projects || []);
+      const match = projects.find((item: any) => item?.name === args.project_name);
+      if (!match) {
+        throw new Error(`Project "${args.project_name}" not found`);
       }
-    });
-
-    logger.error('[API_CLIENT] ========== API CALL END: getProjectInfo (ERROR) ==========', {
-      apiCallId,
-      success: false,
-      totalDuration: `${totalDuration}ms`,
-      errorMessage: error instanceof Error ? error.message : String(error),
-      timestamp: new Date().toISOString()
-    });
-
-    throw error;
-  }
+      projectId = match.id;
+    }
+    const response = await helpers.client.get(`projects/${projectId}`);
+    const project = helpers.unwrapApiData<Project>(response.data);
+    logger.info(`Retrieved project info: ${project.name}`);
+    return project;
+  }, `getProjectInfo(${args.project_id ?? args.project_name})`);
 }
 
 export async function listReviewQueue(helpers: MethodHelpers, args: ListReviewQueueArgs): Promise<ListResult<ReviewQueueItem>> {
@@ -619,21 +460,15 @@ export async function getTaskEvidence(helpers: MethodHelpers, args: GetTaskEvide
   logger.info(`Getting task evidence for ID: ${args.task_id}`);
 
   return helpers.executeWithRetry(async () => {
-    const response = await helpers.client.post<any>('mcp/call', {
-      name: 'get_task_evidence',
-      arguments: {
-        task_id: args.task_id,
-      },
-    });
-
-    const result = response.data;
-
-    if (result.error) {
-      throw new Error(result.error);
-    }
-
+    const response = await helpers.client.get(`tasks/${args.task_id}/evidence`);
+    const result: any = helpers.unwrapApiData<any>(response.data) || {};
     logger.info(`Retrieved ${result.evidence?.length || 0} evidence items for task ${args.task_id}`);
-    return result as TaskEvidenceResult;
+    return {
+      task_id: args.task_id,
+      task_status: result.task_status,
+      dod: result.dod || [],
+      evidence: result.evidence || [],
+    };
   }, `getTaskEvidence(${args.task_id})`);
 }
 
@@ -641,20 +476,10 @@ export async function setTaskDod(helpers: MethodHelpers, args: SetTaskDodArgs): 
   logger.info(`Setting DoD for task ${args.task_id} (${args.dod.length} criteria)`);
 
   return helpers.executeWithRetry(async () => {
-    const response = await helpers.client.post<any>('mcp/call', {
-      name: 'set_task_dod',
-      arguments: {
-        task_id: args.task_id,
-        dod: args.dod,
-      },
+    const response = await helpers.client.put(`tasks/${args.task_id}`, {
+      dod: args.dod,
     });
-
-    const result = response.data;
-
-    if (result.error) {
-      throw new Error(result.error);
-    }
-
+    const result = helpers.unwrapApiData<any>(response.data);
     logger.info(`DoD updated for task ${args.task_id}`);
     return result;
   }, `setTaskDod(${args.task_id})`);
@@ -664,20 +489,9 @@ export async function getTaskBudget(helpers: MethodHelpers, args: GetTaskBudgetA
   logger.info(`Getting task budget for ID: ${args.task_id}`);
 
   return helpers.executeWithRetry(async () => {
-    const response = await helpers.client.post<any>('mcp/call', {
-      name: 'get_task_budget',
-      arguments: {
-        task_id: args.task_id,
-      },
-    });
-
-    const result = response.data;
-
-    if (result.error) {
-      throw new Error(result.error);
-    }
-
-    return result as TaskBudgetStatus;
+    const response = await helpers.client.get(`tasks/${args.task_id}/budget`);
+    const result = helpers.unwrapApiData<TaskBudgetStatus>(response.data);
+    return { ...(result as any), task_id: args.task_id };
   }, `getTaskBudget(${args.task_id})`);
 }
 
@@ -685,25 +499,14 @@ export async function reportTaskBudget(helpers: MethodHelpers, args: ReportTaskB
   logger.info(`Reporting budget for task ${args.task_id}`);
 
   return helpers.executeWithRetry(async () => {
-    const response = await helpers.client.post<any>('mcp/call', {
-      name: 'report_task_budget',
-      arguments: {
-        task_id: args.task_id,
-        tokens_used: args.tokens_used,
-        seconds_used: args.seconds_used,
-        ...(args.cost_usd !== undefined && { cost_usd: args.cost_usd }),
-        ...(args.turns_used !== undefined && { turns_used: args.turns_used }),
-        ...(args.note && { note: args.note }),
-      },
+    const response = await helpers.client.post(`tasks/${args.task_id}/budget-report`, {
+      tokens_used: args.tokens_used,
+      seconds_used: args.seconds_used,
+      ...(args.cost_usd !== undefined && { cost_usd: args.cost_usd }),
+      ...(args.turns_used !== undefined && { turns_used: args.turns_used }),
+      ...(args.note && { note: args.note }),
     });
-
-    const result = response.data;
-
-    if (result.error) {
-      throw new Error(result.error);
-    }
-
-    return result as TaskBudgetStatus;
+    return helpers.unwrapApiData<TaskBudgetStatus>(response.data);
   }, `reportTaskBudget(${args.task_id})`);
 }
 
@@ -711,21 +514,10 @@ export async function ackTaskOverrun(helpers: MethodHelpers, args: AckTaskOverru
   logger.info(`Acknowledging budget overrun for task ${args.task_id}`);
 
   return helpers.executeWithRetry(async () => {
-    const response = await helpers.client.post<any>('mcp/call', {
-      name: 'ack_task_overrun',
-      arguments: {
-        task_id: args.task_id,
-        ...(args.note && { note: args.note }),
-      },
+    const response = await helpers.client.post(`tasks/${args.task_id}/budget/ack-overrun`, {
+      ...(args.note && { note: args.note }),
     });
-
-    const result = response.data;
-
-    if (result.error) {
-      throw new Error(result.error);
-    }
-
-    return result;
+    return helpers.unwrapApiData<any>(response.data);
   }, `ackTaskOverrun(${args.task_id})`);
 }
 
@@ -733,23 +525,22 @@ export async function listMyTasks(helpers: MethodHelpers, args: ListMyTasksArgs 
   logger.info('Listing my tasks');
 
   return helpers.executeWithRetry(async () => {
-    const response = await helpers.client.post<any>('mcp/call', {
-      name: 'list_my_tasks',
-      arguments: {
-        ...(args.status_filter && { status_filter: args.status_filter }),
-        ...(args.project_id !== undefined && { project_id: args.project_id }),
-        ...(args.limit !== undefined && { limit: args.limit }),
-      },
+    const statusFilter = args.status_filter || ['todo', 'in_progress', 'review'];
+    const response = await helpers.client.get('tasks/mine', {
+      params: helpers.compactParams({
+        status_filter: statusFilter.join(','),
+        project_id: args.project_id,
+        limit: args.limit ?? 50,
+      }),
     });
-
-    const result = response.data;
-
-    if (result.error) {
-      throw new Error(result.error);
-    }
-
-    logger.info(`Retrieved ${result.total_tasks ?? result.tasks?.length ?? 0} tasks`);
-    return result;
+    const payload: any = helpers.unwrapApiData<any>(response.data);
+    const tasks: any[] = payload?.items || payload?.tasks || [];
+    logger.info(`Retrieved ${tasks.length} tasks`);
+    return {
+      total_tasks: tasks.length,
+      status_filter: statusFilter,
+      tasks,
+    };
   }, 'listMyTasks()');
 }
 
@@ -757,24 +548,22 @@ export async function searchTasks(helpers: MethodHelpers, args: SearchTasksArgs)
   logger.info(`Searching tasks: ${args.keyword}`);
 
   return helpers.executeWithRetry(async () => {
-    const response = await helpers.client.post<any>('mcp/call', {
-      name: 'search_tasks',
-      arguments: {
+    const response = await helpers.client.get('tasks/search', {
+      params: helpers.compactParams({
         keyword: args.keyword,
-        ...(args.project_id !== undefined && { project_id: args.project_id }),
-        ...(args.status && { status: args.status }),
-        ...(args.limit !== undefined && { limit: args.limit }),
-      },
+        project_id: args.project_id,
+        status: args.status,
+        limit: args.limit ?? 50,
+      }),
     });
-
-    const result = response.data;
-
-    if (result.error) {
-      throw new Error(result.error);
-    }
-
-    logger.info(`Found ${result.total_tasks ?? 0} tasks for keyword "${args.keyword}"`);
-    return result;
+    const payload: any = helpers.unwrapApiData<any>(response.data);
+    const tasks: any[] = payload?.items || payload?.tasks || [];
+    logger.info(`Found ${tasks.length} tasks for keyword "${args.keyword}"`);
+    return {
+      keyword: args.keyword,
+      total_tasks: tasks.length,
+      tasks,
+    };
   }, `searchTasks(${args.keyword})`);
 }
 
@@ -782,22 +571,12 @@ export async function updateTaskStatus(helpers: MethodHelpers, args: UpdateTaskS
   logger.info(`Updating task ${args.task_id} status to ${args.status}`);
 
   return helpers.executeWithRetry(async () => {
-    const response = await helpers.client.post<any>('mcp/call', {
-      name: 'update_task_status',
-      arguments: {
-        task_id: args.task_id,
-        status: args.status,
-        ...(args.expected_revision !== undefined && { expected_revision: args.expected_revision }),
-      },
+    const response = await helpers.client.put(`tasks/${args.task_id}`, {
+      status: args.status,
+      ...(args.expected_revision !== undefined && { expected_revision: args.expected_revision }),
     });
-
-    const result = response.data;
-
-    if (result.error) {
-      throw new Error(result.error);
-    }
-
-    logger.info(`Task ${args.task_id} status updated: ${result.old_status} -> ${result.status}`);
+    const result = helpers.unwrapApiData<any>(response.data);
+    logger.info(`Task ${args.task_id} status updated to ${args.status}`);
     return result;
   }, `updateTaskStatus(${args.task_id})`);
 }
@@ -806,21 +585,11 @@ export async function reportProgress(helpers: MethodHelpers, args: ReportProgres
   logger.info(`Reporting progress for task ${args.task_id}`);
 
   return helpers.executeWithRetry(async () => {
-    const response = await helpers.client.post<any>('mcp/call', {
-      name: 'report_progress',
-      arguments: {
-        task_id: args.task_id,
-        content: args.content,
-        ...(args.content_type && { content_type: args.content_type }),
-      },
+    const response = await helpers.client.post(`tasks/${args.task_id}/progress`, {
+      content: args.content,
+      ...(args.content_type && { content_type: args.content_type }),
     });
-
-    const result = response.data;
-
-    if (result.error) {
-      throw new Error(result.error);
-    }
-
+    const result = helpers.unwrapApiData<any>(response.data);
     logger.info(`Progress log ${result.log_id} appended to task ${args.task_id}`);
     return result;
   }, `reportProgress(${args.task_id})`);
@@ -830,24 +599,15 @@ export async function requestApproval(helpers: MethodHelpers, args: RequestAppro
   logger.info(`Requesting approval for task ${args.task_id}`);
 
   return helpers.executeWithRetry(async () => {
-    const response = await helpers.client.post<any>('mcp/call', {
-      name: 'request_approval',
-      arguments: {
-        task_id: args.task_id,
-        question: args.question,
-        ...(args.interaction_type && { interaction_type: args.interaction_type }),
-        ...(args.sensitivity_level && { sensitivity_level: args.sensitivity_level }),
-        ...(args.options && { options: args.options }),
-      },
+    const response = await helpers.client.post(`tasks/${args.task_id}/approval-request`, {
+      question: args.question,
+      ...(args.interaction_type && { interaction_type: args.interaction_type }),
+      ...(args.sensitivity_level && { sensitivity_level: args.sensitivity_level }),
+      ...(args.options && { options: args.options }),
     });
-
-    const result = response.data;
-
-    if (result.error) {
-      throw new Error(result.error);
-    }
-
+    const result = helpers.unwrapApiData<any>(response.data);
     logger.info(`Approval request ${result.interaction_id} created (${result.status})`);
     return result;
   }, `requestApproval(${args.task_id})`);
 }
+
