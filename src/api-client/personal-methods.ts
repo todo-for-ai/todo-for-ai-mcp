@@ -30,6 +30,11 @@ import type {
   ReadPersonalAgentMessagesArgs,
   ReadPersonalAgentMessagesResult,
   DeletePersonalAgentMemoryResult,
+  PersonalAgentChatArgs,
+  PersonalAgentChatReply,
+  PersonalAgentReminder,
+  SetPersonalAgentReminderArgs,
+  ListPersonalAgentRemindersArgs,
   UpdatePersonalAgentArgs,
 } from '../types.js';
 import type { MethodHelpers } from './context.js';
@@ -284,4 +289,96 @@ export async function cancelPersonalAgentDelegation(
     );
     return helpers.unwrapApiData<PersonalAgentDelegation>(response.data);
   }, `cancelPersonalAgentDelegation(${delegationId})`);
+}
+
+/**
+ * 发言（POST agents/personal/chat）。
+ *
+ * 带 `conversation_id` 就是在同一条会话里续聊；不带则由后端新建一条并把
+ * 新会话 id 放在回包的 `conversation.id` 里 —— 调用方要续聊必须把这个
+ * id 记下来，否则每轮都会开新会话。
+ */
+export async function sendPersonalAgentChat(
+  helpers: MethodHelpers,
+  args: PersonalAgentChatArgs,
+): Promise<PersonalAgentChatReply> {
+  logger.info('[API_CLIENT] Sending Personal Agent chat', {
+    conversationId: args.conversation_id,
+    withTools: args.with_tools,
+    attachments: Array.isArray(args.attachments) ? args.attachments.length : 0,
+  });
+  const body = helpers.compactParams({
+    text: args.text,
+    conversation_id: args.conversation_id,
+    task_id: args.task_id,
+    project_id: args.project_id,
+    attachments: Array.isArray(args.attachments) && args.attachments.length
+      ? args.attachments
+      : undefined,
+    metadata: args.metadata && Object.keys(args.metadata).length ? args.metadata : undefined,
+    with_tools: args.with_tools === undefined ? undefined : Boolean(args.with_tools),
+  });
+  return helpers.executeWithRetry(async () => {
+    const response = await helpers.client.post(`${BASE}/chat`, body);
+    return helpers.unwrapApiData<PersonalAgentChatReply>(response.data);
+  }, 'sendPersonalAgentChat');
+}
+
+/** 建提醒（POST agents/personal/reminders）。fire_at 按用户本机时间口径解释。 */
+export async function setPersonalAgentReminder(
+  helpers: MethodHelpers,
+  args: SetPersonalAgentReminderArgs,
+): Promise<PersonalAgentReminder> {
+  logger.info('[API_CLIENT] Creating Personal Agent reminder', {
+    repeat: args.repeat,
+    hasTaskId: args.task_id != null,
+  });
+  return helpers.executeWithRetry(async () => {
+    const response = await helpers.client.post(
+      `${BASE}/reminders`,
+      helpers.compactParams({
+        content: args.content,
+        fire_at: args.fire_at,
+        repeat: args.repeat,
+        task_id: args.task_id,
+        conversation_id: args.conversation_id,
+      }),
+    );
+    return helpers.unwrapApiData<PersonalAgentReminder>(response.data);
+  }, 'setPersonalAgentReminder');
+}
+
+/** 列提醒（GET agents/personal/reminders）；顺带触发一次到点补发。 */
+export async function listPersonalAgentReminders(
+  helpers: MethodHelpers,
+  args?: ListPersonalAgentRemindersArgs,
+): Promise<{ items: PersonalAgentReminder[]; total: number; just_fired: number }> {
+  logger.info('[API_CLIENT] Listing Personal Agent reminders');
+  return helpers.executeWithRetry(async () => {
+    const response = await helpers.client.get(`${BASE}/reminders`, {
+      params: helpers.compactParams({
+        include_fired: args?.include_fired,
+        limit: args?.limit,
+      }),
+    });
+    return helpers.unwrapApiData<{
+      items: PersonalAgentReminder[];
+      total: number;
+      just_fired: number;
+    }>(response.data);
+  }, 'listPersonalAgentReminders');
+}
+
+/** 取消提醒（POST agents/personal/reminders/<id>/cancel）。 */
+export async function cancelPersonalAgentReminder(
+  helpers: MethodHelpers,
+  reminderId: number,
+): Promise<PersonalAgentReminder> {
+  logger.info(`[API_CLIENT] Cancelling reminder ${reminderId}`);
+  return helpers.executeWithRetry(async () => {
+    const response = await helpers.client.post(
+      `${BASE}/reminders/${reminderId}/cancel`,
+    );
+    return helpers.unwrapApiData<PersonalAgentReminder>(response.data);
+  }, `cancelPersonalAgentReminder(${reminderId})`);
 }

@@ -1,7 +1,7 @@
 /**
  * MCP 工具分级加载（借鉴 claude-task-master 的 TASK_MASTER_TOOLS）。
  *
- * 问题：本仓库有 269 个 MCP 工具，全部一次性暴露给模型会：
+ * 问题：本仓库有 279 个 MCP 工具，全部一次性暴露给模型会：
  * - 吃掉大量上下文（每个工具的 schema 都要进 prompt）；
  * - 大幅提高选错工具的概率；
  * - 让模型在「该用哪个」上浪费 token。
@@ -11,7 +11,7 @@
  *
  * 分级依据（不是随手砍）：
  * - core：外部 Agent 干活的最小闭环——领任务/读任务/报进度/提交/反馈/审批，
- *   加上站点联邦派活与个人收件箱。任何 Agent 接入都先要这些。
+ *   加上站点联邦派活、个人收件箱与个人代理对话/提醒。任何 Agent 接入都先要这些。
  * - standard：协作编排常用件——工作流步骤、能力注册、广播、交接、指标、编排、消息。
  * - all：全量（大量分析/治理类工具在这里，按需打开）。
  */
@@ -40,8 +40,10 @@ const CORE_TOOLS = new Set<string>([
   'check_federation_peer_health',
   // 接入自检
   'whoami',
-  // 个人代理最小面
+  // 个人代理最小面（对话 + 提醒是「日常真能用」的核心）
   'get_my_personal_agent', 'get_personal_agent_inbox',
+  'personal_agent_chat', 'set_personal_agent_reminder',
+  'list_personal_agent_reminders', 'cancel_personal_agent_reminder',
 ])
 
 /** 协作编排常用件（名字均已核对存在） */

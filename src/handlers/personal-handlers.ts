@@ -181,4 +181,92 @@ export const personalHandlers: HandlerMap = {
     const result = await ctx.apiClient.cancelPersonalAgentDelegation(delegationId);
     return ctx.toToolResponse(`Cancelled delegation #${delegationId}.`, result);
   },
+
+  'personal_agent_chat': async (args, ctx) => {
+    const text = String(args?.text ?? '').trim();
+    if (!text) {
+      throw new Error('text is required');
+    }
+    const conversationId = args?.conversation_id;
+    if (conversationId !== undefined && conversationId !== null) {
+      const parsed = Number(conversationId);
+      if (!Number.isInteger(parsed) || parsed <= 0) {
+        throw new Error('conversation_id must be a positive integer');
+      }
+      args = { ...args, conversation_id: parsed };
+    }
+    const reply = await ctx.apiClient.sendPersonalAgentChat(args);
+    const conversation = reply?.conversation;
+    const assistant = reply?.assistant_message;
+    const lines = [
+      conversation?.id
+        ? `Personal Agent reply in conversation #${conversation.id}${conversation.title ? ` "${conversation.title}"` : ''}.`
+        : 'Personal Agent reply received.',
+      assistant?.content ? String(assistant.content) : '(empty reply)',
+    ];
+    if (reply?.user_message?.id != null && assistant?.id != null) {
+      lines.push(
+        `messages: user #${reply.user_message.id}, assistant #${assistant.id}` +
+          (conversation?.id ? ` · pass conversation_id=${conversation.id} to continue the same thread.` : ''),
+      );
+    }
+    return ctx.toToolResponse(lines.join('\n'), reply);
+  },
+
+  'set_personal_agent_reminder': async (args, ctx) => {
+    const content = String(args?.content ?? '').trim();
+    if (!content) {
+      throw new Error('content is required');
+    }
+    const fireAt = String(args?.fire_at ?? '').trim();
+    if (!fireAt) {
+      throw new Error('fire_at is required (e.g. "2026-12-28 15:00" or "15:00")');
+    }
+    const repeat = args?.repeat;
+    if (repeat !== undefined && repeat !== null && repeat !== 'none' && repeat !== 'daily') {
+      throw new Error('repeat must be "none" or "daily"');
+    }
+    const reminder = await ctx.apiClient.setPersonalAgentReminder({
+      ...args,
+      content,
+      fire_at: fireAt,
+    });
+    const summary = [
+      `Reminder #${reminder?.id} created for ${reminder?.fire_at_local || reminder?.fire_at}` +
+        (reminder?.repeat && reminder.repeat !== 'none' ? ` (repeats ${reminder.repeat})` : '') + '.',
+      `content: ${reminder?.content ?? content}`,
+      reminder?.seconds_left != null ? `fires in ${reminder.seconds_left}s.` : '',
+    ].filter(Boolean).join('\n');
+    return ctx.toToolResponse(summary, reminder);
+  },
+
+  'list_personal_agent_reminders': async (args, ctx) => {
+    const result = await ctx.apiClient.listPersonalAgentReminders(args || {});
+    const items = result?.items || [];
+    const lines = [
+      `Personal Agent reminders (${result?.total ?? items.length})` +
+        (result?.just_fired ? `; ${result.just_fired} just fired` : '') + ':',
+    ];
+    for (const r of items) {
+      lines.push(
+        `  - #${r.id} [${r.status}] ${r.fire_at_local || r.fire_at}` +
+          (r.repeat && r.repeat !== 'none' ? ` (${r.repeat})` : '') +
+          `: ${String(r.content || '').replace(/\s+/g, ' ').slice(0, 80)}`,
+      );
+    }
+    if (items.length === 0) lines.push('  (none)');
+    return ctx.toToolResponse(lines.join('\n'), result);
+  },
+
+  'cancel_personal_agent_reminder': async (args, ctx) => {
+    const reminderId = Number(args?.reminder_id);
+    if (!Number.isFinite(reminderId) || reminderId <= 0) {
+      throw new Error('reminder_id must be a positive integer');
+    }
+    const reminder = await ctx.apiClient.cancelPersonalAgentReminder(reminderId);
+    return ctx.toToolResponse(
+      `Cancelled reminder #${reminderId} (status: ${reminder?.status ?? 'cancelled'}).`,
+      reminder,
+    );
+  },
 };
