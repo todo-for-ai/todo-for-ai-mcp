@@ -205,4 +205,62 @@ export const toolsPart5: Tool[] = [
       required: ['delegation_id'],
     },
   },
+  {
+    name: 'personal_agent_chat',
+    description: 'Talk to your Personal Agent in its own chat thread. Pass conversation_id to continue an existing thread (the reply returns the new conversation id when omitted), so multi-turn follow-ups stay in one conversation. The reply includes the persisted user/assistant messages with tool-call traces.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        text: { type: 'string', description: 'What you want to say to the Personal Agent' },
+        conversation_id: { type: 'integer', description: 'Conversation to continue; omit to start a new one' },
+        task_id: { type: 'integer', description: 'Optional task to bind the conversation to' },
+        project_id: { type: 'integer', description: 'Optional project to bind the conversation to' },
+        with_tools: { type: 'boolean', description: 'Allow the Personal Agent to use host tools this turn (default true)' },
+        attachments: {
+          type: 'array',
+          description: 'Attachments: either uploaded file refs ({type:"file_ref"|"image", id}) or inline text blocks',
+          items: { type: 'object' },
+        },
+        metadata: { type: 'object', description: 'Free-form metadata stored with the user message' },
+      },
+      required: ['text'],
+    },
+  },
+  {
+    name: 'set_personal_agent_reminder',
+    description: 'Create a reminder for your Personal Agent ("remind me to review the PR at 15:00"). When it is due the agent pushes it into its chat thread and rings the in-app bell. fire_at is interpreted in your local time zone: "2026-12-28 15:00", "2026-12-28T15:00:00Z", or just "15:00" for today.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        content: { type: 'string', description: 'What to be reminded about' },
+        fire_at: { type: 'string', description: 'When to fire, e.g. "2026-12-28 15:00" / "15:00" / ISO-8601' },
+        repeat: { type: 'string', enum: ['none', 'daily'], description: 'Repeat rule (default none)' },
+        task_id: { type: 'integer', description: 'Optional task to link' },
+        conversation_id: { type: 'integer', description: 'Optional conversation the reminder should land in' },
+      },
+      required: ['content', 'fire_at'],
+    },
+  },
+  {
+    name: 'list_personal_agent_reminders',
+    description: 'List reminders for the current user and opportunistically flush any that are already due. Use include_fired to also see reminders that already fired.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        include_fired: { type: 'boolean', description: 'Include fired reminders (default false)' },
+        limit: { type: 'integer', description: 'Max reminders to return (default 50)' },
+      },
+    },
+  },
+  {
+    name: 'cancel_personal_agent_reminder',
+    description: 'Cancel a pending reminder so it never fires.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        reminder_id: { type: 'integer', description: 'Reminder ID to cancel' },
+      },
+      required: ['reminder_id'],
+    },
+  },
 ];

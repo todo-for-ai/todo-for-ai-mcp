@@ -1,7 +1,7 @@
 /**
  * MCP 工具分级加载回归（借鉴 claude-task-master 的 TASK_MASTER_TOOLS）。
  *
- * 269 个工具全量暴露会吃掉上下文、提高选错概率。默认 core（20 个），
+ * 279 个工具全量暴露会吃掉上下文、提高选错概率。默认 core（29 个），
  * 未启用工具的调用必须给出可操作的启用提示，而不是「未知工具」。
  */
 import { describe, expect, it } from 'vitest'

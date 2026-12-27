@@ -242,6 +242,32 @@ TODO_API_BASE_URL=http://localhost:50110 todo-for-ai-mcp --api-token your-token 
 
 *注意: 必须提供 project_id 或 project_name 中的一个。*
 
+### 6. Personal Agent 对话与提醒
+
+让外部 Agent 用和网页聊天页同样的方式跟自己的 Personal Agent 对话，并设定它会主动推送到会话里的提醒。
+
+| 工具 | 作用 | 必需参数 |
+|---|---|---|
+| `personal_agent_chat` | 给 Personal Agent 发一句话；带 `conversation_id` 就是续聊（不带则新开会话，新 id 在回包的 `conversation.id` 里） | `text` |
+| `set_personal_agent_reminder` | 建提醒，到点后推送进会话并点亮站内铃铛；`fire_at` 按用户本机时间口径解释（`"2026-12-28 15:00"`、只写 `"15:00"` 表示今天、或 ISO-8601） | `content`、`fire_at` |
+| `list_personal_agent_reminders` | 列出提醒，并顺带补发已到点的提醒 | —（`include_fired`、`limit` 可选） |
+| `cancel_personal_agent_reminder` | 取消还没触发的提醒 | `reminder_id` |
+
+`personal_agent_chat` 还支持 `task_id` / `project_id`（把会话绑定到任务/项目）、`attachments`（上传得到的 `{type:"file_ref"|"image", id}` 或内联正文）、`metadata`，以及 `with_tools`（默认 true；传 false 表示这一轮不给模型宿主工具）。
+
+**典型用法:**
+
+```json
+// 1. 起一个话题
+{ "name": "personal_agent_chat", "arguments": { "text": "帮我把本周的评审意见梳理一下" } }
+// 2. 续聊（id 取自上一轮回包的 conversation.id）
+{ "name": "personal_agent_chat", "arguments": { "text": "第二条具体指哪段代码？", "conversation_id": 17 } }
+// 3. 让它在合适的时候提醒你
+{ "name": "set_personal_agent_reminder", "arguments": { "content": "看评审意见", "fire_at": "2026-12-28 15:00" } }
+```
+
+这四个工具都在默认的 `core` 工具集里，外部 Agent 不用调高 `TODO_MCP_TOOLSET` 就能用。
+
 ## 开发
 
 ### 前置要求

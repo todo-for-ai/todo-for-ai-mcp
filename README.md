@@ -609,6 +609,32 @@ Tasks may carry a soft budget ("roughly how many tokens / how long this task may
 
 `request_approval` returns an `interaction_id`; humans approve/reject via `POST /workspaces/<workspace_id>/tasks/<task_id>/interactions/<interaction_id>/approval` or the Command Center approvals card.
 
+### 19. Personal Agent Chat & Reminders
+
+Talk to your Personal Agent the same way the web chat page does, and set reminders it will push into its thread.
+
+| Tool | Purpose | Required args |
+|---|---|---|
+| `personal_agent_chat` | Send a message to your Personal Agent; pass `conversation_id` to continue the thread (omit to start a new one and read the new id from `conversation.id`) | `text` |
+| `set_personal_agent_reminder` | Create a reminder that fires into the chat thread and rings the in-app bell; `fire_at` is read in your local timezone (`"2026-12-28 15:00"`, `"15:00"` for today, or ISO-8601) | `content`, `fire_at` |
+| `list_personal_agent_reminders` | List reminders and opportunistically flush any already due | — (`include_fired`, `limit` optional) |
+| `cancel_personal_agent_reminder` | Cancel a pending reminder before it fires | `reminder_id` |
+
+`personal_agent_chat` also accepts `task_id` / `project_id` (bind the conversation), `attachments` (uploaded `{type:"file_ref"|"image", id}` refs or inline text blocks), `metadata`, and `with_tools` (default true — pass `false` to run the turn without host tools).
+
+**Typical loop:**
+
+```json
+// 1. start a thread
+{ "name": "personal_agent_chat", "arguments": { "text": "帮我把本周的评审意见梳理一下" } }
+// 2. continue it (id from the first reply's conversation.id)
+{ "name": "personal_agent_chat", "arguments": { "text": "第二条具体指哪段代码？", "conversation_id": 17 } }
+// 3. get nudged later
+{ "name": "set_personal_agent_reminder", "arguments": { "content": "看评审意见", "fire_at": "2026-12-28 15:00" } }
+```
+
+These four tools are part of the default `core` toolset, so an external agent can use them without raising `TODO_MCP_TOOLSET`.
+
 ## Development
 
 ### Prerequisites

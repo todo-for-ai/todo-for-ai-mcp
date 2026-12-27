@@ -1512,6 +1512,22 @@ export class TodoApiClient {
     return personalMethods.cancelPersonalAgentDelegation(this._helpers, delegationId);
   }
 
+  async sendPersonalAgentChat(args: import('./types.js').PersonalAgentChatArgs): Promise<import('./types.js').PersonalAgentChatReply> {
+    return personalMethods.sendPersonalAgentChat(this._helpers, args);
+  }
+
+  async setPersonalAgentReminder(args: import('./types.js').SetPersonalAgentReminderArgs): Promise<import('./types.js').PersonalAgentReminder> {
+    return personalMethods.setPersonalAgentReminder(this._helpers, args);
+  }
+
+  async listPersonalAgentReminders(args?: import('./types.js').ListPersonalAgentRemindersArgs): Promise<{ items: import('./types.js').PersonalAgentReminder[]; total: number; just_fired: number }> {
+    return personalMethods.listPersonalAgentReminders(this._helpers, args);
+  }
+
+  async cancelPersonalAgentReminder(reminderId: number): Promise<import('./types.js').PersonalAgentReminder> {
+    return personalMethods.cancelPersonalAgentReminder(this._helpers, reminderId);
+  }
+
   private getVersion(): string {
     try {
       // Get current directory for ES modules

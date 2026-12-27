@@ -1155,6 +1155,100 @@ export interface DeletePersonalAgentMemoryResult {
   forgotten: boolean;
 }
 
+// ── Personal Agent chat & reminders ────────────────────────────
+
+/** 会话里的一条消息（POST /agents/personal/chat 回包里的 user/assistant）。 */
+export interface PersonalAgentChatMessage {
+  id: number;
+  conversation_id?: number | null;
+  role: 'user' | 'assistant' | string;
+  content: string;
+  status?: string;
+  created_at?: string | null;
+  model?: string | null;
+  reasoning?: string | null;
+  metadata?: Record<string, unknown>;
+  tool_calls?: Array<Record<string, unknown>>;
+}
+
+export interface PersonalAgentConversation {
+  id: number;
+  title?: string | null;
+  kind?: string | null;
+  task_id?: number | null;
+  project_id?: number | null;
+  last_message_at?: string | null;
+  message_count?: number;
+  unread?: number;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface PersonalAgentChatReply {
+  conversation: PersonalAgentConversation;
+  user_message: PersonalAgentChatMessage;
+  assistant_message: PersonalAgentChatMessage;
+}
+
+/** 附件引用：既可以是历史上传得到的 {type:'file_ref'|'image', id}，也可以是内联正文。 */
+export interface PersonalAgentChatAttachment {
+  type?: 'file_ref' | 'image' | 'text' | string;
+  id?: number;
+  name?: string;
+  mime?: string;
+  text_excerpt?: string;
+  url?: string;
+  [key: string]: unknown;
+}
+
+export interface PersonalAgentChatArgs {
+  text: string;
+  conversation_id?: number;
+  task_id?: number;
+  project_id?: number;
+  attachments?: PersonalAgentChatAttachment[];
+  metadata?: Record<string, unknown>;
+  /** 默认 true；关掉后模型这一轮拿不到宿主工具。 */
+  with_tools?: boolean;
+}
+
+export interface PersonalAgentReminder {
+  id: number;
+  conversation_id?: number | null;
+  task_id?: number | null;
+  content: string;
+  /** UTC ISO 时间（带 Z）。 */
+  fire_at: string;
+  /** 与 fire_at 等价的用户本地时间口径（无时区后缀）。 */
+  fire_at_local?: string;
+  fired_at?: string | null;
+  status: 'pending' | 'fired' | 'cancelled' | string;
+  repeat: 'none' | 'daily' | string;
+  seconds_left?: number | null;
+  payload?: Record<string, unknown> | null;
+  created_by?: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface SetPersonalAgentReminderArgs {
+  content: string;
+  /** 「2026-12-28 15:00」/「15:00」/ ISO；按用户本地时间口径解释。 */
+  fire_at: string;
+  repeat?: 'none' | 'daily';
+  task_id?: number;
+  conversation_id?: number;
+}
+
+export interface ListPersonalAgentRemindersArgs {
+  include_fired?: boolean;
+  limit?: number;
+}
+
+export interface CancelPersonalAgentReminderResult {
+  reminder: PersonalAgentReminder;
+}
+
 // ── Site federation (cross-instance task hand-off) ──────────────
 
 export interface FederationSite {
